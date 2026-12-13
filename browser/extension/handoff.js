@@ -1,7 +1,7 @@
 export const HOST = "com.xdownload.manager";
 const handoffTimeout = 25000;
 
-function directUrl(value) {
+export function directUrl(value) {
   try {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
@@ -22,13 +22,9 @@ export function makeRequest(item) {
   const url = directUrl(item.finalUrl || item.url);
   if (!url) return null;
 
-  const request = {
-    action: "enqueue",
-    requestId: crypto.randomUUID(),
-    expiresAt: Date.now() + handoffTimeout,
-    url,
+  const request = makeEnqueue(url, {
     filename: (item.filename || "").split(/[\\/]/).pop() || "download",
-  };
+  });
   if (Number.isSafeInteger(item.totalBytes) && item.totalBytes > 0) {
     request.expectedBytes = item.totalBytes;
   }
@@ -36,26 +32,66 @@ export function makeRequest(item) {
   return request;
 }
 
+export function makeEnqueue(url, metadata = {}) {
+  return {
+    ...metadata,
+    action: "enqueue",
+    url,
+    requestId: crypto.randomUUID(),
+    expiresAt: Date.now() + handoffTimeout,
+  };
+}
+
+export async function enqueue(api, request) {
+  const reply = await nativeRequest(api, request);
+  if (reply?.ok !== true || reply.requestId !== request.requestId || !reply.id) {
+    throw new Error(reply?.error || "The desktop app did not accept the file.");
+  }
+  return reply;
+}
+
+export function describeFailure(error) {
+  const message = String(error?.message || "");
+  if (/native messaging host|desktop app disconnected|desktop app timed out/i.test(message)) {
+    return "Desktop connection unavailable. Check the extension setup.";
+  }
+  if (/HTTP Error (401|403)|browser session|different file/i.test(message)) {
+    return "The site only provided this file to the browser session.";
+  }
+  if (/standalone audio or video/i.test(message)) return message;
+  return "XDownload could not start this file. Try opening the desktop app.";
+}
+
 export async function handoff(item, api) {
-  const request = makeRequest(item);
-  if (!request) return;
   const {captureEnabled} = await api.storage.local.get({captureEnabled: true});
   if (!captureEnabled) return;
+  const request = makeRequest(item);
+  if (!request) {
+    if (!item.incognito && !item.byExtensionId) {
+      await api.storage.local.set({lastOutcome: "Continued in the browser",
+        lastReason: "Chrome flagged this file or the link could not be handed off."});
+    }
+    return;
+  }
 
   let accepted = false;
   let outcome;
+  let reason = "";
   try {
-    const reply = await nativeRequest(api, request);
-    if (reply?.ok !== true || reply.requestId !== request.requestId || !reply.id) {
-      throw new Error("The desktop app did not accept the file.");
-    }
+    await enqueue(api, request);
     accepted = true;
     await api.downloads.cancel(item.id);
+    const [canceled] = await api.downloads.search({id: item.id});
+    if (canceled?.state === "complete") throw new Error("The browser already saved the file.");
+    if (canceled?.error === "USER_CANCELED") {
+      await api.downloads.erase({id: item.id}).catch(() => {});
+    }
     outcome = "Sent to XDownload Manager";
-  } catch {
+  } catch (error) {
     outcome = accepted ? "Queued in XDownload. Check the browser copy." : "Continued in the browser";
+    if (!accepted) reason = describeFailure(error);
   }
-  await api.storage.local.set({lastOutcome: outcome});
+  await api.storage.local.set({lastOutcome: outcome, lastReason: reason});
 }
 
 export function nativeRequest(api, message) {

@@ -1,6 +1,7 @@
 import {nativeRequest} from "./handoff.js";
 
 const capture = document.querySelector("#capture");
+const media = document.querySelector("#media");
 const status = document.querySelector("#status");
 const indicator = document.querySelector("#indicator");
 const retry = document.querySelector("#retry");
@@ -22,20 +23,25 @@ async function checkConnection() {
   retry.hidden = connected;
 }
 
-function showOutcome(value) {
-  outcome.textContent = value ? `Last download · ${value}` : "";
-  outcome.hidden = !value;
+async function showOutcome() {
+  const {lastOutcome, lastReason} = await chrome.storage.local.get({lastOutcome: "", lastReason: ""});
+  outcome.textContent = [lastOutcome, lastReason].filter(Boolean).join(" · ");
+  outcome.hidden = !lastOutcome;
 }
 
-const settings = await chrome.storage.local.get({captureEnabled: true, lastOutcome: ""});
+const settings = await chrome.storage.local.get({captureEnabled: true, mediaButtons: true});
 capture.checked = settings.captureEnabled;
 capture.disabled = false;
-showOutcome(settings.lastOutcome);
+media.checked = settings.mediaButtons;
+media.disabled = false;
+showOutcome();
 capture.addEventListener("change", () => chrome.storage.local.set({captureEnabled: capture.checked}));
+media.addEventListener("change", () => chrome.storage.local.set({mediaButtons: media.checked}));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.lastOutcome) showOutcome(changes.lastOutcome.newValue);
+  if (changes.lastOutcome || changes.lastReason) showOutcome();
   if (changes.captureEnabled) capture.checked = changes.captureEnabled.newValue;
+  if (changes.mediaButtons) media.checked = changes.mediaButtons.newValue;
 });
 retry.addEventListener("click", checkConnection);
 checkConnection();

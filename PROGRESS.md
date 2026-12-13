@@ -42,6 +42,12 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Setup** — Registered the native host for this Windows user in Chrome and Edge. The unpacked extension can be enabled in each regular browser profile through its extensions page.
 - **Next** — Compare two independent physical links and verify packaging. Browser downloads that require session cookies or browser-generated URLs still use the browser.
 
+### 2026-12-13 — Codex — Browser capture diagnostics and media buttons
+
+- **Changed** — Added a per-player XDownload button and a browser context-menu action for direct media and file links. The host checks that a media request resolves to a standalone file. Automatic capture clears its canceled Chrome entry after desktop acceptance. The popup reports why rejected handoffs stayed in Chrome.
+- **Verified** — In isolated Chromium, ordinary and instant attachments completed exactly once in the desktop queue and left no browser copy. The media buttons downloaded matching WAV and WebM files. Playlist handling, disabled capture, and host-unavailable fallback also passed. All six extension tests and three desktop queue tests passed.
+- **Regular Chrome profile** — The prior build recorded a fallback but kept no reason. Its specific download URL and failure remain unverified. Browser automation could not reload the installed extension in the regular profile. Reload the unpacked extension to use 0.2.0.
+
 ## Entry template
 
 ```markdown

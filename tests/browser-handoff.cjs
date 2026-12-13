@@ -12,6 +12,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const extension = path.resolve(__dirname, '../browser/extension');
 const payload = Buffer.from('XDownload integration fixture\r\n'.repeat(64 * 1024));
 const smallPayload = Buffer.from('quick fixture\n');
+const wave = Buffer.alloc(1644);
+wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4);
+wave.write('WAVEfmt ', 8); wave.writeUInt32LE(16, 16);
+wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22);
+wave.writeUInt32LE(8000, 24); wave.writeUInt32LE(16000, 28);
+wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34);
+wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40);
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 async function until(description, check, timeout = 20000) {
@@ -29,12 +36,27 @@ async function listen(server) {
   return server.address().port;
 }
 
-function createFixture() {
+function createFixture(media) {
   return http.createServer(async (request, response) => {
     if (request.url === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html' });
       response.end(['capture', 'small', 'fallback'].map(name =>
-        `<a href="/${name}.txt">${name}</a>`).join(' '));
+        `<a href="/${name}.txt">${name}</a>`).join(' ') +
+        '<p style="margin-top:48px"><audio src="/clip.wav" controls></audio></p>' +
+        (media.video ? '<p><video width="320" height="180" src="/clip.webm" controls></video></p>' : '') +
+        '<video width="320" height="180" src="/playlist.m3u8" controls></video>');
+      return;
+    }
+    if (request.url === '/clip.wav') {
+      response.writeHead(200, {'Content-Type': 'audio/wav', 'Content-Length': wave.length}).end(wave);
+      return;
+    }
+    if (request.url === '/clip.webm' && media.video) {
+      response.writeHead(200, {'Content-Type': 'video/webm', 'Content-Length': media.video.length}).end(media.video);
+      return;
+    }
+    if (request.url === '/playlist.m3u8') {
+      response.writeHead(200, {'Content-Type': 'application/vnd.apple.mpegurl'}).end('#EXTM3U');
       return;
     }
     const match = /^\/(capture|small|fallback)\.txt$/.exec(request.url);
@@ -60,23 +82,24 @@ function createFixture() {
 async function matchingFile(directory, checksum) {
   const entries = await fs.readdir(directory, { withFileTypes: true });
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.txt')) continue;
+    if (!entry.isFile() || !/\.(txt|wav|webm)$/.test(entry.name)) continue;
     const file = path.join(directory, entry.name);
     if (digest(await fs.readFile(file)) === checksum) return file;
   }
 }
 
 async function verifyCapture(browser, filename) {
-  const entries = await until('browser cancellation for ' + filename, async () => {
-    const items = await browser.worker.evaluate(() => chrome.downloads.search({}));
+  await until('browser cancellation for ' + filename, async () => {
+    const {items, lastOutcome} = await browser.worker.evaluate(async () => ({
+      items: await chrome.downloads.search({}), ...await chrome.storage.local.get('lastOutcome'),
+    }));
     const item = items.find(item => item.url.endsWith('/' + filename));
     if (item?.state === 'complete') {
       const outcome = await browser.worker.evaluate(() => chrome.storage.local.get('lastOutcome'));
       throw new Error('Browser also saved ' + item.filename + ', ' + JSON.stringify(outcome));
     }
-    return item?.state === 'interrupted' && items;
+    return !item && lastOutcome === 'Sent to XDownload Manager';
   });
-  assert.ok(entries.some(item => item.error === 'USER_CANCELED'));
   await until('the canceled browser file to disappear', async () => (await fs.readdir(browser.downloads)).length === 0);
 }
 
@@ -111,7 +134,8 @@ async function openBrowser(root, name, extensionDir, managerEnvironment) {
 
 async function main() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'xdownload-browser-e2e-'));
-  const fixture = createFixture();
+  const media = {};
+  const fixture = createFixture(media);
   const fixturePort = await listen(fixture);
   const reservation = http.createServer();
   const managerPort = await listen(reservation);
@@ -158,13 +182,49 @@ async function main() {
     assert.equal((await getState()).jobs.length, 2);
     console.log('PASS instant small attachment captured exactly once');
 
+    const mediaButton = browser.page.getByRole('button', { name: 'Download with XDownload', exact: true });
+    await mediaButton.click();
+    await until('the manager to save the audio file', () => matchingFile(managerFiles, digest(wave)));
+    assert.equal((await getState()).jobs.length, 3);
+    assert.equal(await browser.page.getByRole('button', {name: 'Added to XDownload', exact: true}).count(), 1);
+    console.log('PASS direct audio player button sends matching bytes; playlist has no download button');
+
+    media.video = Buffer.from(await browser.page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 32;
+      const context = canvas.getContext('2d');
+      context.fillRect(0, 0, 32, 32);
+      const stream = canvas.captureStream(20);
+      const recorder = new MediaRecorder(stream, {mimeType: 'video/webm'});
+      const chunks = [];
+      recorder.ondataavailable = event => chunks.push(event.data);
+      const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+      recorder.start();
+      for (let index = 0; index < 4; index++) {
+        context.fillStyle = index % 2 ? 'red' : 'green';
+        context.fillRect(0, 0, 32, 32);
+        await new Promise(resolve => setTimeout(resolve, 75));
+      }
+      recorder.stop();
+      await stopped;
+      stream.getTracks().forEach(track => track.stop());
+      return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+    }));
+    assert.ok(media.video.length > 100);
+    await browser.page.reload();
+    await browser.page.getByRole('button', {name: 'Download with XDownload', exact: true}).nth(1).click();
+    await until('the manager to save the video file', () => matchingFile(managerFiles, digest(media.video)));
+    assert.equal((await getState()).jobs.length, 4);
+    console.log('PASS direct video player button sends matching bytes');
+
     const popup = await browser.context.newPage();
     await popup.goto(new URL('popup.html', browser.worker.url()).href);
     await popup.getByRole('switch', { name: /Capture downloads/i }).uncheck();
     await browser.page.getByRole('link', { name: 'fallback', exact: true }).click();
     await until('Chromium to save the attachment with capture turned off',
       () => matchingFile(browser.downloads, digest(payload)));
-    assert.equal((await getState()).jobs.length, 2);
+    assert.equal((await getState()).jobs.length, 4);
     console.log('PASS popup capture switch leaves downloads with the browser');
     await browser.context.close();
     browser = undefined;

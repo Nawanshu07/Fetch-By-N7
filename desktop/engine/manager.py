@@ -133,6 +133,15 @@ class DownloadManager:
                 raise ValueError("The server did not provide a complete download.")
             mime = response.headers.get_content_type()
             original = (payload.get("mime") or "").split(";", 1)[0].lower()
+            media_kind = payload.get("mediaKind")
+            if media_kind and not (
+                media_kind in ("audio", "video") and
+                (mime.startswith(media_kind + "/") or
+                 mime in ("application/octet-stream", "application/ogg")) and
+                "mpegurl" not in mime and
+                not urllib.parse.urlsplit(response.url).path.lower().endswith((".m3u8", ".mpd"))
+            ):
+                raise ValueError("This player needs a standalone audio or video file.")
             if mime in ("text/html", "application/xhtml+xml") and mime != original:
                 raise ValueError("This download requires the browser session.")
             expected = payload.get("expectedBytes")

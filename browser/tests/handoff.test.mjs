@@ -41,7 +41,11 @@ function browser(enabled, reply) {
       get: async () => ({captureEnabled: enabled}),
       set: async value => events.push(value.lastOutcome),
     }},
-    downloads: {cancel: async id => events.push("cancel " + id)},
+    downloads: {
+      cancel: async id => events.push("cancel " + id),
+      search: async () => [{state: "interrupted", error: "USER_CANCELED"}],
+      erase: async ({id}) => events.push("erase " + id),
+    },
   };
 }
 
@@ -67,7 +71,7 @@ test("leaves private, unsafe, and unsupported downloads in the browser", () => {
 test("cancels the browser download only after acknowledgment for this request", async () => {
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   await handoff(item, api);
-  assert.deepEqual(api.events, ["sent", "reply", "cancel 9", "Sent to XDownload Manager"]);
+  assert.deepEqual(api.events, ["sent", "reply", "cancel 9", "erase 9", "Sent to XDownload Manager"]);
 });
 
 test("leaves downloads in the browser on failed, unavailable, or mismatched host", async () => {

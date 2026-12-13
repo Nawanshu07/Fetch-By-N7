@@ -1,11 +1,20 @@
 {
   "manifest_version": 3,
   "name": "XDownload Manager",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Send browser downloads to XDownload Manager on Windows.",
   "minimum_chrome_version": "102",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA67iSBx4T8B42Zfgn/5NUol1bCIF0bz1QEucJ3tNq5cqOZRzJUU+1EWzrP6db17I0ibHSuAHc7HXthw9Z/cjWjMpmwUm3k0FoEaX5/NAKz1qFH8ChLyZ4EuBKwEPqoGmcT67+hsTbQ3KI9qVi4boV/smIRPj99m7m3VuTQJAaZIa0f3xRXAvDgOueJeL+KtyzCs1SBK/nBLPte6quI1xv2twy9XLgntJOns2Y3ughw/CV1bhQLWMbFPXKUKmiuglW4XhcOBWz+Jtw9gmVIeRFqvorzq+V5LjzidMZp9QTKQIg6JGXD2HUBXSGYRr47us5E64XvaDnmCb9ZvkDE76J0wIDAQAB",
-  "permissions": ["downloads", "nativeMessaging", "storage"],
+  "permissions": ["downloads", "nativeMessaging", "storage", "contextMenus"],
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["media.js"],
+    "all_frames": true
+  }],
+  "web_accessible_resources": [{
+    "resources": ["icons/icon-32.png"],
+    "matches": ["http://*/*", "https://*/*"]
+  }],
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",

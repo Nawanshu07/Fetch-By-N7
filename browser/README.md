@@ -6,8 +6,16 @@
 2. In Chrome open `chrome://extensions`. In Edge open `edge://extensions`. Turn on **Developer mode**, choose **Load unpacked**, and select the project's `browser\extension` folder.
 3. Open **XDownload Manager** from the browser's extensions menu. **Desktop connection ready** confirms the browser can reach the host. The **Capture downloads** switch controls automatic handoff.
 
-Clicking a direct HTTP or HTTPS download sends the file to the desktop queue. The extension waits for the app to acknowledge the job before canceling the browser's copy. If the host is unavailable, rejects the download, or times out, the browser continues. A small amount of data can arrive in the browser while the app accepts the job.
+If XDownload is already loaded, click its **Reload** button on the extensions page after updating the files. Refresh any media tabs you had open.
 
-Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. The extension sends the download URL, proposed filename, and available file metadata. Downloads that depend on a signed-in session or form submission may need the browser's download flow. Turn off **Capture downloads** in the popup for that file. The extension never reads browser cookies or page content.
+## Send a file to XDownload
+
+- Click a direct HTTP or HTTPS download with automatic capture enabled. XDownload waits for the desktop queue to accept it, then cancels the browser transfer and clears its canceled entry.
+- Click **Download with XDownload** next to a compatible audio or video player. The **Media download buttons** switch in the popup controls these buttons.
+- Right-click a direct file link or compatible media player and choose **Download with XDownload** to send it explicitly.
+
+If the browser retains the download, open the extension popup to see the last handoff reason. A small amount of data can arrive in the browser while the app accepts the job.
+
+Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. Signed-in or form-based downloads may require the original browser session. Player buttons work with standalone media files. Adaptive playlists, encrypted streams, and blob-based players are outside the current capture scope. The extension checks media elements for their source URL and sends it to the desktop only when you click. Browser cookies stay in Chrome or Edge.
 
 The setup registers a native host for the current Windows user in Chrome and Edge. Moving the project or host executable requires rerunning the registration command. To remove the integration, remove the extension in the browser's extensions page.
