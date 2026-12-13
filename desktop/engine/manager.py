@@ -32,6 +32,26 @@ def url_checked(value):
     return urllib.parse.urlunsplit(url._replace(fragment=""))
 
 
+def open_download(url, headers, timeout, gofile_token=None):
+    request = urllib.request.Request(url, headers=headers)
+    if gofile_token is not None:
+        target = urllib.parse.urlsplit(url)
+        if (target.scheme != "https" or target.port not in (None, 443)
+                or target.username is not None
+                or not re.fullmatch(r"(?:store|cold)[a-z0-9-]*\.gofile\.io", target.hostname or "")
+                or not target.path.startswith("/download/web/")
+                or not isinstance(gofile_token, str)
+                or not re.fullmatch(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]{1,4096}", gofile_token)):
+            raise ValueError("Invalid GoFile session request.")
+        # urllib only copies regular headers to redirected requests.
+        request.add_unredirected_header("Cookie", "accountToken=" + gofile_token)
+    response = urllib.request.urlopen(request, timeout=timeout)
+    if gofile_token is not None and response.url != url:
+        response.close()
+        raise ValueError("The browser session was redirected. Refresh GoFile and try again.")
+    return response
+
+
 def safe_name(name):
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", ntpath.basename(name)).strip().strip(". ")
     name = name[:180].rstrip(". ") or "download"
@@ -80,6 +100,7 @@ class DownloadManager:
         self.lock = threading.RLock()
         self.active = {}
         self.browser_streams = {}
+        self.gofile_sessions = {}
         self.threads = []
         with self.db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
@@ -125,8 +146,8 @@ class DownloadManager:
         check_deadline()
         # The verified response itself is consumed by the download worker. Opening a
         # separate probe can spend a one-time URL or start two identical transfers.
-        request = urllib.request.Request(url, headers=HEADERS)
-        response = urllib.request.urlopen(request, timeout=7)
+        gofile_token = payload.get("gofileToken")
+        response = open_download(url, HEADERS, 7, gofile_token)
         try:
             url_checked(response.url)
             if response.status != 200:
@@ -153,8 +174,11 @@ class DownloadManager:
                 previous = self.find_request(key)
                 if previous:
                     return previous["id"]
-                job = self.add(url, payload.get("filename"), source="Browser", request_id=key)
+                source = "GoFile" if gofile_token else "Browser"
+                job = self.add(url, payload.get("filename"), source=source, request_id=key)
                 self.browser_streams[job] = response
+                if gofile_token:
+                    self.gofile_sessions[job] = gofile_token
                 response = None
                 return job
         finally:
@@ -219,6 +243,7 @@ class DownloadManager:
             for stream in self.browser_streams.values():
                 stream.close()
             self.browser_streams.clear()
+            self.gofile_sessions.clear()
         for thread in self.threads:
             thread.join(timeout=2)
 
@@ -252,6 +277,8 @@ class DownloadManager:
                     unopened = self.browser_streams.pop(job_id, None)
                     if unopened is not None:
                         unopened.close()
+                if action in ("cancel", "remove"):
+                    self.gofile_sessions.pop(job_id, None)
         self.wake.set()
 
     def _worker(self):
@@ -285,6 +312,7 @@ class DownloadManager:
                             pass
                     os.rename(partial, row["path"])  # Windows never replaces an existing destination.
                     self._update(row, status="completed")
+                    self.gofile_sessions.pop(row["id"], None)
             except Exception as exc:
                 with self.lock:
                     if not event.is_set():
@@ -308,19 +336,23 @@ class DownloadManager:
         headers = dict(HEADERS)
         if offset:
             headers.update({"Range": f"bytes={offset}-", "If-Range": row["etag"]})
-        req = urllib.request.Request(row["url"], headers=headers)
         with self.lock:
             response = self.browser_streams.pop(row["id"], None)
+            gofile_token = self.gofile_sessions.get(row["id"])
+        if row["source"] == "GoFile" and not gofile_token and response is None:
+            raise ValueError("The GoFile session ended. Start the download again from Chrome.")
         try:
             if response is None:
-                response = urllib.request.urlopen(req, timeout=15)
+                response = open_download(row["url"], headers, 15, gofile_token)
         except urllib.error.HTTPError as exc:
             if exc.code != 416 or not offset:
                 raise
             exc.close()
-            response = urllib.request.urlopen(urllib.request.Request(row["url"], headers=HEADERS), timeout=15)
+            response = open_download(row["url"], HEADERS, 15, gofile_token)
         with response:
             url_checked(response.url)
+            if gofile_token and response.headers.get_content_type() in ("text/html", "application/xhtml+xml"):
+                raise ValueError("The GoFile session expired. Refresh GoFile and try again.")
             if response.status == 206:
                 match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
                 if (not offset or not match or int(match[1]) != offset or int(match[2]) != int(match[3]) - 1

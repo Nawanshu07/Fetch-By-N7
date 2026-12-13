@@ -1,4 +1,5 @@
 export const HOST = "com.xdownload.manager";
+export const gofilePermission = {permissions: ["cookies"], origins: ["https://*.gofile.io/*"]};
 const handoffTimeout = 25000;
 
 export function directUrl(value) {
@@ -11,6 +12,23 @@ export function directUrl(value) {
     return url.href;
   } catch {
     return null;
+  }
+}
+
+export function isGofileDownload(value) {
+  const url = new URL(value);
+  return url.protocol === "https:" && !url.port && !url.username && !url.password &&
+    /^(store|cold)[a-z0-9-]*\.gofile\.io$/.test(url.hostname) && url.pathname.startsWith("/download/web/");
+}
+
+async function gofileSession(api, url) {
+  if (!isGofileDownload(url) || !api.cookies) return undefined;
+  try {
+    if (!(await api.permissions.contains(gofilePermission))) return undefined;
+    const cookie = await api.cookies.get({url, name: "accountToken"});
+    return cookie?.value || undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -43,15 +61,24 @@ export function makeEnqueue(url, metadata = {}) {
 }
 
 export async function enqueue(api, request) {
+  const gofileToken = await gofileSession(api, request.url);
+  if (gofileToken) request = {...request, gofileToken};
   const reply = await nativeRequest(api, request);
   if (reply?.ok !== true || reply.requestId !== request.requestId || !reply.id) {
-    throw new Error(reply?.error || "The desktop app did not accept the file.");
+    const message = reply?.error || "The desktop app did not accept the file.";
+    if (isGofileDownload(request.url) && /HTTP Error (401|403)|browser session/i.test(message)) {
+      throw new Error(gofileToken ?
+        "GoFile rejected this session. Refresh the GoFile page and try again." :
+        "Connect GoFile in the XDownload popup, then click Download again.");
+    }
+    throw new Error(message);
   }
   return reply;
 }
 
 export function describeFailure(error) {
   const message = String(error?.message || "");
+  if (/^(Connect GoFile in the XDownload popup|GoFile rejected this session)/.test(message)) return message;
   if (/native messaging host|desktop app disconnected|desktop app timed out/i.test(message)) {
     return "Desktop connection unavailable. Check the extension setup.";
   }

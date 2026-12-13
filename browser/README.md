@@ -16,6 +16,12 @@ If XDownload is already loaded, click its **Reload** button on the extensions pa
 
 If the browser retains the download, open the extension popup to see the last handoff reason. A small amount of data can arrive in the browser while the app accepts the job.
 
-Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. Signed-in or form-based downloads may require the original browser session. Player buttons work with standalone media files. Adaptive playlists, encrypted streams, and blob-based players are outside the current capture scope. The extension checks media elements for their source URL and sends it to the desktop only when you click. Browser cookies stay in Chrome or Edge.
+## Connect GoFile
+
+If GoFile sends the file only to your browser session, open the XDownload popup and choose **Connect GoFile**. Accept Chrome's GoFile access prompt, then click **Download** on the GoFile page again. An existing Chrome transfer continues separately. If you choose to restart it in XDownload, confirm the new job is receiving bytes before canceling the Chrome copy.
+
+This opt-in lets XDownload read the GoFile account cookie applicable to the requested file. The desktop uses it for that GoFile storage URL, keeps it in memory for the job, and strips it from redirects. The desktop queue stores file information without the cookie. Use **Disconnect GoFile** to revoke the extension's access for future downloads. After the desktop service restarts, start a session-protected GoFile download again from the browser.
+
+Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. Other signed-in or form-based downloads may require the original browser session. Player buttons work with standalone media files. Adaptive playlists, encrypted streams, and blob-based players are outside the current capture scope. The extension checks media elements for their source URL and sends it to the desktop only when you click.
 
 The setup registers a native host for the current Windows user in Chrome and Edge. Moving the project or host executable requires rerunning the registration command. To remove the integration, remove the extension in the browser's extensions page.

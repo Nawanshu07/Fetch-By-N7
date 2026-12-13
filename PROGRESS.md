@@ -48,6 +48,12 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Verified** — In isolated Chromium, ordinary and instant attachments completed exactly once in the desktop queue and left no browser copy. The media buttons downloaded matching WAV and WebM files. Playlist handling, disabled capture, and host-unavailable fallback also passed. All six extension tests and three desktop queue tests passed.
 - **Regular Chrome profile** — The prior build recorded a fallback but kept no reason. Its specific download URL and failure remain unverified. Browser automation could not reload the installed extension in the regular profile. Reload the unpacked extension to use 0.2.0.
 
+### 2026-12-13 — Codex — GoFile browser sessions
+
+- **Changed** — Added the GoFile-only connection in extension 0.3.0. With permission, the extension supplies the existing GoFile cookie to the local desktop for GoFile storage downloads. The desktop keeps it in memory and strips it on redirects.
+- **Verified** — Chrome's fallback reason reported that the file required the browser session. The GoFile storage URL returned HTTP 200 with HTML to a request without credentials. GoFile's public account script confirmed it sets the `accountToken` cookie. Seven extension tests, four desktop tests, and the isolated Chromium handoff suite passed. Scoped-cookie tests verified no redirect forwarding or queue persistence.
+- **Remaining** — The live archive requires the user's GoFile permission in regular Chrome. The existing Chrome transfer was left in place.
+
 ## Entry template
 
 ```markdown

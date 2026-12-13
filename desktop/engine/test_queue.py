@@ -6,11 +6,14 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 import uuid
+from io import BytesIO
+from email.message import Message
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from manager import DownloadManager
+from manager import DownloadManager, open_download
 
 
 DATA = bytes(range(256)) * 8192
@@ -115,6 +118,37 @@ class QueueTest(unittest.TestCase):
             self.assertEqual(Path(row["path"]).read_bytes(), DATA)
             self.assertEqual(row["mode"], mode)
             self.assertIn(adapter, row["per_adapter"])
+
+    def test_gofile_cookie_is_scoped_and_not_persisted(self):
+        url = "https://store-na-phx-1.gofile.io/download/web/example/fixture.bin"
+        token = "fake-guest-session-for-test"
+        request = {"url": url, "requestId": str(uuid.uuid4()), "gofileToken": token,
+                   "mime": "application/octet-stream", "expectedBytes": len(DATA)}
+        headers = Message()
+        headers["Content-Type"] = "application/octet-stream"
+        headers["Content-Length"] = str(len(DATA))
+        response = Mock(status=200, url=url, headers=headers)
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read1 = BytesIO(DATA).read1
+        with patch("urllib.request.urlopen", return_value=response) as fetch:
+            job = self.manager.add_browser(request)
+            result = self.wait(job, lambda row: row["status"] == "completed")
+            self.assertEqual(Path(result["path"]).read_bytes(), DATA)
+            outbound = fetch.call_args.args[0]
+            self.assertEqual(outbound.get_header("Cookie"), "accountToken=" + token)
+            redirect = urllib.request.HTTPRedirectHandler().redirect_request(
+                outbound, None, 302, "Found", {}, "https://example.org/elsewhere")
+            self.assertIsNone(redirect.get_header("Cookie"))
+            for invalid in ("https://store.gofile.io.example.org/download/web/file",
+                            "http://store.gofile.io/download/web/file",
+                            "https://store.gofile.io:444/download/web/file"):
+                with self.assertRaisesRegex(ValueError, "Invalid GoFile"):
+                    open_download(invalid, {}, 7, token)
+            self.assertEqual(fetch.call_count, 1)
+        self.assertNotIn(token, str(self.manager.snapshot()))
+        self.assertNotIn(job, self.manager.gofile_sessions)
+        self.assertNotIn(token.encode(), (self.manager.data / "queue.sqlite").read_bytes())
 
 
 if __name__ == "__main__":
