@@ -1,0 +1,53 @@
+# XDownload Manager progress
+
+**Current phase** — The [Windows desktop development build](README.md) and browser handoff are working. The two-internet-link speed comparison is pending.
+
+## Milestones
+
+- [x] Define product goals, engineering approach, UI direction, and acceptance checks.
+- [x] Verify socket binding, parallel ranges, and file assembly with Windows integration checks.
+- [x] Build the desktop dashboard and verify direct browser download handoff.
+- [ ] Prove one HTTPS file can be assembled from ranges fetched concurrently over two Windows network adapters.
+- [ ] Build the download engine and verify recovery and single-stream fallback.
+- [ ] Build and test the desktop MVP.
+- [ ] Benchmark throughput and verify Windows packaging.
+
+## Work log
+
+Add an entry when you finish a work session or hand off in-progress work. Keep earlier entries so the next agent can see why decisions were made. If scope changes, update [GOAL.md](GOAL.md) and record the change here.
+
+### 2026-12-09 — Codex — Initial plan
+
+- **Changed** — Created `GOAL.md`, `PROGRESS.md`, and `AGENTS.md`. Defined Windows as the initial target and named the real two-adapter test as the first engineering milestone.
+- **Verified** — Reviewed IDM's segmentation documentation, Microsoft's adapter and socket documentation, and RFC 9110's range semantics. Hardware behavior and throughput are pending.
+- **Next** — Build a small HTTPS range-fetching prototype and run it with home internet plus a USB tether on mobile data. Capture per-adapter transfer evidence and compare the assembled file's SHA-256 to the test fixture.
+
+### 2026-12-09 — Codex — Windows networking prototype
+
+- **Changed** — Added `prototype/` with a C#/.NET 10 CLI, Windows socket binding, separate HTTP connection pools per adapter, parallel range downloads, SHA-256 verification, and benchmark instructions. Added build output exclusions in `.gitignore`. Installed a per-user SDK under `%LOCALAPPDATA%\XDownloadManager\dotnet`. Its first run generated an untrusted localhost development certificate.
+- **Verified** — Release build passed without warnings or errors. The IPv4 and IPv6 loopback tests verified overlapping requests, connection reuse, redirects, and clean rejection of changed files, bad ranges, truncated responses, and mismatched hashes. A local 512 KiB fixture used both Wi-Fi and VirtualBox Host-Only adapters, with 384 KiB and 128 KiB completed respectively and a matching hash.
+- **Verified on Wi-Fi** — Downloaded 11,133,606 bytes in 11 ranges over HTTPS and matched the SHA-256 from a separate full download. Selecting the host-only adapter for that public origin failed cleanly and left no output or partial file.
+- **Next** — Connect a second independent internet uplink over USB tethering or another adapter. Run the [three-way comparison](prototype/README.md#compare-two-real-connections) and record bytes per adapter, hashes, and elapsed times. Wi-Fi was the only adapter with an internet gateway during this session.
+
+### 2026-12-12 — Browser extension agent — Chrome and Edge capture
+
+- **Changed** — Added the Manifest V3 extension, capture switch, desktop status, and matching app icons in `browser/extension`, plus per-user host registration and setup instructions in `browser/`.
+- **Verified** — Six handoff tests passed. Verified the Windows native host registration for Chrome and Edge and checked its framed ping response. The host executable required a stream-flush fix for an open browser connection, which the engine agent applied.
+- **Handoff** — Load the unpacked `browser/extension` folder in each regular browser profile where capture is desired. The integration agent is exercising real browser clicks with the registered host.
+
+### 2026-12-13 — Codex, engine agent, and integration agent — Desktop and browser development build
+
+- **Changed** — Finished the light and dark dashboard, queue, transfer monitor, adapter selection, and extension setup in `desktop/ui/`. The engine agent built the SQLite queue and native bridge in `desktop/engine/`, reusing the Windows range worker in `prototype/`. Added quickstart instructions and updated the project scope for browser capture.
+- **Verified** — Built the C# worker and native host. Passed three desktop queue tests, IPv4 and IPv6 range tests, and six extension tests. Chromium dashboard checks exercised a real file download, the details view, theme switching, and navigation at 550 px. The integration agent verified clicked downloads with an isolated Chromium profile in `tests/browser-handoff.cjs`. Codex reran the harness and confirmed ordinary and instant downloads arrived once with matching bytes, and the browser handled both capture-disabled and host-unavailable cases.
+- **Setup** — Registered the native host for this Windows user in Chrome and Edge. The unpacked extension can be enabled in each regular browser profile through its extensions page.
+- **Next** — Compare two independent physical links and verify packaging. Browser downloads that require session cookies or browser-generated URLs still use the browser.
+
+## Entry template
+
+```markdown
+### YYYY-MM-DD — Agent name — Short task title
+
+- **Changed** — Summary and paths touched.
+- **Verified** — Checks run and observed results. Mention anything still unverified.
+- **Next** — Remaining work, blockers, or handoff details.
+```

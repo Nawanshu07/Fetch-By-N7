@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>XDownload — Overview</title>
+    <link rel="icon" href="/assets/app-icon.ico" />
+    <link rel="stylesheet" href="/assets/icons.css" />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to workspace</a>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <img src="/assets/app-icon.png" width="35" height="35" alt="" /><span
+          >XDownload</span
+        >
+      </div>
+      <nav aria-label="Main navigation">
+        <p class="nav-caption">Workspace</p>
+        <button class="nav-link current" data-page="overview">
+          <i aria-hidden="true" class="i-grid-1x2"></i><span>Overview</span>
+        </button>
+        <button class="nav-link" data-page="downloads">
+          <i aria-hidden="true" class="i-inboxes"></i><span>Downloads</span
+          ><span class="nav-count" id="nav-count">0</span>
+        </button>
+        <p class="nav-caption second">Manage</p>
+        <button class="nav-link" data-page="connections">
+          <i aria-hidden="true" class="i-diagram-3"></i><span>Connections</span>
+        </button>
+        <button class="nav-link" data-page="extension">
+          <i aria-hidden="true" class="i-puzzle"></i
+          ><span>Browser extension</span>
+        </button>
+      </nav>
+      <div class="sidebar-foot">
+        <button class="folder-shortcut" id="open-folder">
+          <span class="square"
+            ><i aria-hidden="true" class="i-folder2-open"></i></span
+          ><span><small>Save location</small><b>Downloads</b></span
+          ><i aria-hidden="true" class="i-arrow-up-right"></i>
+        </button>
+      </div>
+    </aside>
+    <div class="app">
+      <header class="topbar">
+        <button
+          class="icon-button mobile-nav"
+          aria-label="Toggle navigation"
+          aria-expanded="false"
+        >
+          <i aria-hidden="true" class="i-layout-sidebar"></i>
+        </button>
+        <span class="crumb"
+          ><i aria-hidden="true" class="i-grid-1x2"></i> Workspace
+          <i aria-hidden="true" class="i-chevron-right"></i>
+          <strong id="crumb-title">Overview</strong></span
+        >
+        <div class="header-actions">
+          <label class="search"
+            ><i aria-hidden="true" class="i-search"></i
+            ><input
+              aria-label="Search downloads"
+              id="search"
+              placeholder="Search downloads"
+              type="search"
+            /><kbd>Ctrl K</kbd></label
+          ><button
+            class="icon-button"
+            id="theme"
+            title="Switch appearance"
+            aria-label="Switch appearance"
+          >
+            <i aria-hidden="true" class="i-moon"></i>
+          </button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div>
+            <div class="dateline" id="dateline"></div>
+            <h1 id="page-title">Overview</h1>
+          </div>
+          <button class="primary new-download">
+            <i aria-hidden="true" class="i-plus-lg"></i> New download
+          </button>
+        </div>
+        <div id="offline" role="status" hidden>
+          The download service is reconnecting…
+        </div>
+        <section
+          id="overview"
+          aria-label="Transfer overview"
+          class="overview-grid"
+        >
+          <article class="monitor">
+            <canvas id="wave" aria-hidden="true"></canvas>
+            <div class="monitor-content">
+              <div class="monitor-title">
+                <i aria-hidden="true" class="i-activity"></i> Transfer monitor
+              </div>
+              <div class="speed">
+                <span id="speed">0</span><span id="speed-unit">B/s</span>
+              </div>
+              <span class="live"
+                ><span class="live-dot"></span
+                ><span id="live-label">Listening for transfers</span></span
+              >
+            </div>
+            <div class="monitor-bottom">
+              <span
+                ><i aria-hidden="true" class="i-arrow-down-circle"></i
+                ><b id="active-count">0</b> active</span
+              ><i class="divider"></i
+              ><span
+                ><i aria-hidden="true" class="i-hdd"></i
+                ><b id="received">0 B</b> received</span
+              >
+            </div>
+          </article>
+          <article class="card network-card">
+            <div class="section-title">
+              <h2>Connections</h2>
+              <button
+                class="icon-button small"
+                data-go="connections"
+                aria-label="View connections"
+              >
+                <i aria-hidden="true" class="i-arrow-up-right"></i>
+              </button>
+            </div>
+            <div id="network-summary"></div>
+            <button class="network-action" data-go="connections">
+              <i aria-hidden="true" class="i-diagram-3"></i> Manage connections
+              <i aria-hidden="true" class="i-arrow-right"></i>
+            </button>
+          </article>
+        </section>
+        <section class="card queue" id="queue">
+          <div class="queue-title">
+            <h2>
+              Download queue <span class="count" id="queue-count">0</span>
+            </h2>
+            <button class="text-button" data-go="downloads" id="view-all">
+              View all <i aria-hidden="true" class="i-arrow-right"></i>
+            </button>
+          </div>
+          <div class="tabs" aria-label="Filter queue">
+            <button class="selected" data-filter="all" aria-pressed="true">
+              All files</button
+            ><button data-filter="active" aria-pressed="false">Active</button
+            ><button data-filter="paused" aria-pressed="false">Paused</button
+            ><button data-filter="completed" aria-pressed="false">
+              Completed
+            </button>
+          </div>
+          <div class="table-head row-grid">
+            <span>File name</span><span>Status</span><span>Size</span
+            ><span>Progress</span><span></span>
+          </div>
+          <div id="job-list"></div>
+          <div id="empty" class="empty">
+            <div class="empty-art" aria-hidden="true">
+              <div class="sheet back"></div>
+              <div class="sheet middle"></div>
+              <div class="sheet front">
+                <i aria-hidden="true" class="i-arrow-down"></i>
+              </div>
+            </div>
+            <h3 id="empty-title">Your queue is clear</h3>
+            <p id="empty-description">
+              Add a download link or capture a file from your browser.
+            </p>
+          </div>
+        </section>
+        <section class="card extra-page" id="connections" hidden>
+          <div class="section-title">
+            <h2>Network adapters</h2>
+            <i aria-hidden="true" class="i-diagram-3"></i>
+          </div>
+          <p>
+            Choose a connection when adding a download. Two independent internet
+            links can share the work on supported files.
+          </p>
+          <div id="adapter-list"></div>
+        </section>
+        <section class="card extra-page" id="extension" hidden>
+          <div class="extension-mark">
+            <i aria-hidden="true" class="i-puzzle"></i>
+          </div>
+          <h2>Browser capture</h2>
+          <p>Send file downloads from Chrome or Edge directly to your queue.</p>
+          <ol class="setup">
+            <li>
+              <b>Open your browser’s extensions page</b
+              ><span
+                >Type <code>chrome://extensions</code> or
+                <code>edge://extensions</code> in the address bar.</span
+              >
+            </li>
+            <li>
+              <b>Load XDownload</b
+              ><span
+                >Enable Developer mode, choose <strong>Load unpacked</strong>,
+                and select the extension folder.</span
+              ><button class="secondary" id="extension-folder">
+                <i aria-hidden="true" class="i-folder2-open"></i> Open extension
+                folder
+              </button>
+            </li>
+            <li>
+              <b>Enable automatic capture</b
+              ><span
+                >Open XDownload from the browser toolbar to check the desktop
+                connection and turn capture on.</span
+              >
+            </li>
+          </ol>
+        </section>
+        <footer class="workspace-footer">
+          <span
+            ><i class="footer-dot"></i
+            ><span id="service-status">Connecting</span></span
+          ><span>XDownload Desktop</span>
+        </footer>
+      </main>
+    </div>
+    <dialog id="add-dialog">
+      <form id="add-form">
+        <div class="modal-top">
+          <span class="modal-icon"
+            ><i aria-hidden="true" class="i-link-45deg"></i></span
+          ><button type="button" class="icon-button close" aria-label="Close">
+            <i aria-hidden="true" class="i-x-lg"></i>
+          </button>
+        </div>
+        <h2>New download</h2>
+        <p>Paste a file link to add it to your queue.</p>
+        <label class="field"
+          >Download URL<input
+            id="url"
+            name="url"
+            type="url"
+            required
+            placeholder="https://example.com/file.zip"
+            autocomplete="off"
+        /></label>
+        <label class="field"
+          >Save folder<input
+            id="destination"
+            name="destination"
+            placeholder="Default Downloads folder"
+        /></label>
+        <fieldset>
+          <legend>Connections</legend>
+          <div id="adapter-options"></div>
+          <small id="adapter-hint"
+            >Use the system connection or select up to two adapters.</small
+          >
+        </fieldset>
+        <div class="form-error" id="form-error" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary close">Cancel</button
+          ><button type="submit" class="primary" id="start">
+            <i aria-hidden="true" class="i-download"></i> Start download
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="detail-dialog">
+      <div class="modal-top">
+        <span class="modal-icon"
+          ><i aria-hidden="true" class="i-file-earmark"></i></span
+        ><button class="icon-button close" aria-label="Close">
+          <i aria-hidden="true" class="i-x-lg"></i>
+        </button>
+      </div>
+      <h2 id="detail-name">Transfer details</h2>
+      <div id="detail-body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+# XDownload Manager
+
+XDownload is a Windows download manager with a desktop queue and an optional Chrome or Edge extension. It can split a supported file across two selected Windows network adapters and report how many bytes each connection delivered.
+
+## Run on Windows
+
+Install Python 3.12 or later and the .NET 10 SDK. Run these commands from the repository root:
+
+```powershell
+dotnet build .\prototype\XDownload.Prototype.csproj -c Release
+python .\desktop\engine\app.py
+```
+
+The launcher opens the dashboard in a dedicated browser app window when Chrome or Edge is installed. The local dashboard is available at `http://127.0.0.1:49371/`. The queue is stored under `%LOCALAPPDATA%\XDownloadManager\data`. Files go to your Downloads folder by default.
+
+## Capture downloads from Chrome or Edge
+
+```powershell
+.\desktop\engine\native\Build.ps1
+.\browser\Register-Host.ps1
+```
+
+Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, then choose **Load unpacked** and select `browser\extension`. Open the XDownload popup to check the desktop connection and switch on capture. Supported direct downloads appear in the desktop queue. The browser continues its own download if the desktop host declines the request. See the [browser setup guide](browser/README.md).
+
+## Use two connections
+
+In **New download**, select up to two adapters. Eligible servers must support byte ranges and identify the same file with a strong ETag. The app can fall back to a single stream. The speed improvement depends on independent internet links and the server's capacity. The [benchmark guide](prototype/README.md#compare-two-real-connections) compares each link alone with both in use.
+
+See [GOAL.md](GOAL.md) for project scope and [PROGRESS.md](PROGRESS.md) for verified milestones.

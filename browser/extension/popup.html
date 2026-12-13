@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XDownload Manager</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img class="mark" src="icons/icon-48.png" width="32" height="32" alt="">
+    <h1>XDownload <span>Manager</span></h1>
+  </header>
+  <section class="connection" aria-live="polite">
+    <i id="indicator" aria-hidden="true"></i>
+    <span id="status">Checking desktop connection…</span>
+    <button id="retry" hidden>Retry</button>
+  </section>
+  <label for="capture">
+    <span>
+      <strong>Capture downloads</strong>
+      <small>Send new downloads to the desktop app.</small>
+    </span>
+    <input type="checkbox" id="capture" role="switch" disabled>
+  </label>
+  <p id="outcome" aria-live="polite" hidden></p>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
