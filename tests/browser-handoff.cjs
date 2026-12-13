@@ -9,7 +9,7 @@ const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
-const extension = path.resolve(__dirname, '../browser/extension');
+const extension = path.resolve(process.env.XDOWNLOAD_TEST_EXTENSION || path.join(__dirname, '../browser/extension'));
 const payload = Buffer.from('XDownload integration fixture\r\n'.repeat(64 * 1024));
 const smallPayload = Buffer.from('quick fixture\n');
 const wave = Buffer.alloc(1644);
@@ -110,6 +110,7 @@ async function openBrowser(root, name, extensionDir, managerEnvironment) {
   await fs.mkdir(path.join(profile, 'Default'), { recursive: true });
   await fs.writeFile(path.join(profile, 'Default', 'Preferences'), JSON.stringify({
     download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true },
+    extensions: { ui: { developer_mode: true } },
   }));
   const context = await chromium.launchPersistentContext(profile, {
     headless: true,
@@ -154,6 +155,12 @@ async function main() {
   let managerPid;
   try {
     browser = await openBrowser(root, 'capture', extension, env);
+    const extensionId = new URL(browser.worker.url()).hostname;
+    const extensionsPage = await browser.context.newPage();
+    await extensionsPage.goto('chrome://extensions/');
+    await extensionsPage.evaluate(id => chrome.developerPrivate.updateExtensionConfiguration({
+      extensionId: id, errorCollection: true,
+    }), extensionId);
     const gofile = 'https://store-na-phx-1.gofile.io/download/web/test/fixture.bin';
     await browser.context.addCookies([{name: 'accountToken', value: 'test-only-gofile-cookie',
       url: gofile, secure: true, sameSite: 'Lax'}]);
@@ -191,7 +198,12 @@ async function main() {
     await until('the manager to save an instant attachment', () => matchingFile(managerFiles, digest(smallPayload)));
     await verifyCapture(browser, 'small.txt');
     assert.equal((await getState()).jobs.length, 2);
-    console.log('PASS instant small attachment captured exactly once');
+    const errors = await extensionsPage.evaluate(async id => {
+      const info = await chrome.developerPrivate.getExtensionInfo(id);
+      return info.runtimeErrors.map(error => error.message);
+    }, extensionId);
+    assert.deepEqual(errors, [], 'Download handoff must leave Chrome’s extension error log empty');
+    console.log('PASS instant small attachment captured exactly once, with no extension runtime errors');
 
     const mediaButton = browser.page.getByRole('button', { name: 'Download with XDownload', exact: true });
     await mediaButton.click();

@@ -19,6 +19,7 @@ function event() {
 
 function browser(enabled, reply) {
   const events = [];
+  let current = item;
   const port = {
     onMessage: event(), onDisconnect: event(),
     postMessage(request) {
@@ -42,9 +43,15 @@ function browser(enabled, reply) {
       set: async value => events.push(value.lastOutcome),
     }},
     downloads: {
-      cancel: async id => events.push("cancel " + id),
-      search: async () => [{state: "interrupted", error: "USER_CANCELED"}],
-      erase: async ({id}) => events.push("erase " + id),
+      cancel: async id => {
+        events.push("cancel " + id);
+        current = {state: "interrupted", error: "USER_CANCELED"};
+      },
+      search: async () => current ? [current] : [],
+      erase: async ({id}) => {
+        events.push("erase " + id);
+        current = undefined;
+      },
     },
   };
 }
@@ -68,19 +75,26 @@ test("leaves private, unsafe, and unsupported downloads in the browser", () => {
   }
 });
 
-test("cancels the browser download only after acknowledgment for this request", async () => {
+test("answers filename determination before canceling and erasing", async () => {
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
-  await handoff(item, api);
-  assert.deepEqual(api.events, ["sent", "reply", "cancel 9", "erase 9", "Sent to XDownload Manager"]);
+  await handoff(item, api, () => api.events.push("suggest"));
+  assert.deepEqual(api.events, ["sent", "reply", "suggest", "cancel 9", "erase 9", "Sent to XDownload Manager"]);
 });
 
 test("leaves downloads in the browser on failed, unavailable, or mismatched host", async () => {
   for (const response of [null, () => ({ok: false}), () => ({requestId: "wrong", ok: true, id: "job-3"})]) {
     const api = browser(true, response);
-    await handoff(item, api);
+    await handoff(item, api, () => api.events.push("suggest"));
     assert.equal(api.events.includes("cancel 9"), false);
-    assert.equal(api.events.at(-1), "Continued in the browser");
+    assert.deepEqual(api.events.slice(-2), ["Continued in the browser", "suggest"]);
   }
+});
+
+test("never calls suggest or cancel when Chrome has already removed the download", async () => {
+  const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
+  api.downloads.search = async () => [];
+  await handoff(item, api, () => api.events.push("suggest"));
+  assert.deepEqual(api.events, ["sent", "reply", "Sent to XDownload Manager"]);
 });
 
 test("disabled capture never contacts the host", async () => {

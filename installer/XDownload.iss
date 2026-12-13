@@ -1,7 +1,7 @@
 [Setup]
 AppId={{A380739A-A690-47EA-B288-DEA9E3E92B3D}
 AppName=XDownload Manager
-AppVersion=0.4.0
+AppVersion=0.4.1
 AppPublisher=XDownload Manager
 DefaultDirName={localappdata}\Programs\XDownload Manager
 DefaultGroupName=XDownload Manager

@@ -1,6 +1,6 @@
 # XDownload Manager progress
 
-**Current phase** — The Windows x64 setup, redesigned desktop queue, and automatic GoFile handoff are in version 0.4.0. The two-internet-link speed comparison is pending.
+**Current phase** — The Windows x64 setup, redesigned desktop queue, and automatic GoFile handoff are in version 0.4.1. The two-internet-link speed comparison is pending.
 
 ## Milestones
 
@@ -61,6 +61,12 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Browser** — Extension 0.4.0 uses the active GoFile session automatically for eligible GoFile file downloads. Removed the dedicated connection switch. The standard extension installation or reload enables the GoFile site permission. The desktop still scopes the cookie to GoFile storage and keeps it out of persistent settings and history.
 - **Setup** — Added an Inno Setup build in `installer/` with bundled Python, a self-contained Windows transfer engine, native browser messaging, and shortcuts. The unsigned executable is `installer/dist/XDownload-Setup-x64.exe`.
 - **Verified** — Seven extension tests, four desktop unit tests, live Chromium capture and media tests, and the real-transfer queue suite passed. Chromium confirmed immediate access to a synthetic GoFile session after loading the extension. In an isolated install on the development machine, the bundled transfer worker and native host ran, queue tests passed against the installed build, and uninstall succeeded. The live GoFile archive was left undisturbed and the new setup has not been tested on a separate clean Windows machine.
+
+### 2026-12-14 — Codex — Chrome filename handoff
+
+- **Changed** — Reply to Chrome's filename request while the download ID is still active, then cancel and erase Chrome's copy after desktop acceptance. Skip the filename reply if Chrome has already removed the item. Bumped the extension and installer to 0.4.1.
+- **Verified** — Eight extension unit tests passed, including the filename/cancel/erase order and the missing-ID case. The isolated Chrome for Testing 158 run captured regular and instant files once, showed an empty extension error log, and passed media and fallback checks. A fresh isolated setup contained the exact patched extension files and uninstalled successfully.
+- **Remaining** — Reload 0.4.1 in the regular browser profile. Chrome's existing error entry records the prior run.
 
 ## Entry template
 

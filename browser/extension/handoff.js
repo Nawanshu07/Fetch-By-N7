@@ -87,7 +87,28 @@ export function describeFailure(error) {
   return "XDownload could not start this file. Try opening the desktop app.";
 }
 
-export async function handoff(item, api) {
+export async function handoff(item, api, suggest = () => {}) {
+  let filenamePending = true;
+
+  async function finishFilename(cancel = false) {
+    if (!filenamePending) return;
+    filenamePending = false;
+    // Chrome accepts a filename response only while the item is still in progress.
+    // Send the cancellation in the same turn, before Chrome can save a small file.
+    const [current] = await api.downloads.search({id: item.id});
+    if (current?.state !== "in_progress") return;
+    suggest();
+    if (cancel) await api.downloads.cancel(item.id);
+  }
+
+  try {
+    await capture(item, api, finishFilename);
+  } finally {
+    await finishFilename();
+  }
+}
+
+async function capture(item, api, finishFilename) {
   const {captureEnabled} = await api.storage.local.get({captureEnabled: true});
   if (!captureEnabled) return;
   const request = makeRequest(item);
@@ -105,7 +126,7 @@ export async function handoff(item, api) {
   try {
     await enqueue(api, request);
     accepted = true;
-    await api.downloads.cancel(item.id);
+    await finishFilename(true);
     const [canceled] = await api.downloads.search({id: item.id});
     if (canceled?.state === "complete") throw new Error("The browser already saved the file.");
     if (canceled?.error === "USER_CANCELED") {

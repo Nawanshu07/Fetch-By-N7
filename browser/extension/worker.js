@@ -2,7 +2,7 @@ import {describeFailure, directUrl, enqueue, handoff, makeEnqueue} from "./hando
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
   // Holding filename determination also catches files that arrive in a single packet.
-  handoff(item, chrome).catch(() => {}).finally(() => suggest());
+  handoff(item, chrome, suggest).catch(() => {});
   return true;
 });
 
