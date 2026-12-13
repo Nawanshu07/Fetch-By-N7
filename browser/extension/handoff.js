@@ -1,5 +1,4 @@
 export const HOST = "com.xdownload.manager";
-export const gofilePermission = {permissions: ["cookies"], origins: ["https://*.gofile.io/*"]};
 const handoffTimeout = 25000;
 
 export function directUrl(value) {
@@ -24,7 +23,6 @@ export function isGofileDownload(value) {
 async function gofileSession(api, url) {
   if (!isGofileDownload(url) || !api.cookies) return undefined;
   try {
-    if (!(await api.permissions.contains(gofilePermission))) return undefined;
     const cookie = await api.cookies.get({url, name: "accountToken"});
     return cookie?.value || undefined;
   } catch {
@@ -69,7 +67,7 @@ export async function enqueue(api, request) {
     if (isGofileDownload(request.url) && /HTTP Error (401|403)|browser session/i.test(message)) {
       throw new Error(gofileToken ?
         "GoFile rejected this session. Refresh the GoFile page and try again." :
-        "Connect GoFile in the XDownload popup, then click Download again.");
+        "GoFile has no active session for this file. Refresh the GoFile page and try again.");
     }
     throw new Error(message);
   }
@@ -78,7 +76,7 @@ export async function enqueue(api, request) {
 
 export function describeFailure(error) {
   const message = String(error?.message || "");
-  if (/^(Connect GoFile in the XDownload popup|GoFile rejected this session)/.test(message)) return message;
+  if (/^GoFile (rejected this session|has no active session)/.test(message)) return message;
   if (/native messaging host|desktop app disconnected|desktop app timed out/i.test(message)) {
     return "Desktop connection unavailable. Check the extension setup.";
   }

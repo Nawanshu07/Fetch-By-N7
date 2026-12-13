@@ -1,17 +1,33 @@
-﻿"use strict";
+"use strict";
 const $ = (id) => document.getElementById(id);
 const names = {
   overview: "Overview",
   downloads: "Downloads",
   connections: "Connections",
   extension: "Browser extension",
+  settings: "Settings",
 };
-let state = { jobs: [], adapters: [], downloadFolder: "" },
+const descriptions = {
+  overview: "Monitor your downloads and internet connections.",
+  downloads: "Search, sort, and control your download queue.",
+  connections: "View the adapters available to XDownload.",
+  extension: "Connect downloads and media from Chrome or Edge.",
+  settings: "Set where files go and how many download at once.",
+};
+let state = { jobs: [], adapters: [], downloadFolder: "", parallel: 2 },
   page = "overview",
   filter = "all",
   selected = null,
   lastRows = "",
-  toastTimer;
+  toastTimer,
+  refreshVersion = 0,
+  settingsDirty = false,
+  bulkBusy = false;
+const pending = new Set();
+const namesCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 const speedHistory = [];
 const elem = (tag, cls, value) => {
   const item = document.createElement(tag);
@@ -60,10 +76,14 @@ async function post(path, data = {}) {
 }
 function go(target) {
   page = target;
-  for (const id of ["overview", "connections", "extension"])
+  for (const id of ["overview", "connections", "extension", "settings"])
     $(id).hidden = id !== page;
   $("queue").hidden = !["overview", "downloads"].includes(page);
   $("view-all").hidden = page !== "overview";
+  $("transfer-stats").hidden = page !== "overview";
+  $("page-description").textContent = descriptions[page];
+  $("bulk-tools").hidden = page !== "downloads";
+  if (page === "settings") showSettings();
   $("page-title").textContent = $("crumb-title").textContent = names[page];
   document.title = "XDownload — " + names[page];
   document.querySelectorAll("[data-page]").forEach((b) => {
@@ -100,58 +120,82 @@ function adapterRow(adapter) {
   row.append(tile, label);
   return row;
 }
+const sorts = {
+  newest: (a, b) => b.created - a.created,
+  oldest: (a, b) => a.created - b.created,
+  name: (a, b) => namesCollator.compare(a.name, b.name),
+  size: (a, b) => b.total - a.total,
+};
+const rowActions = {
+  queued: ["pause", "pause-fill", "Pause"],
+  downloading: ["pause", "pause-fill", "Pause"],
+  paused: ["resume", "play-fill", "Resume"],
+  failed: ["resume", "arrow-clockwise", "Retry"],
+  canceled: ["resume", "arrow-clockwise", "Retry"],
+  completed: ["folder", "folder2-open", "Open folder for"],
+};
+const statusNames = {
+  downloading: "Downloading",
+  queued: "Queued",
+  publishing: "Finishing",
+  paused: "Paused",
+  completed: "Completed",
+  failed: "Failed",
+  canceled: "Canceled",
+};
+function eta(job) {
+  if (job.speed <= 0 || job.total <= job.received) return "";
+  const seconds = Math.ceil((job.total - job.received) / job.speed);
+  if (seconds < 60) return seconds + "s";
+  const minutes = Math.ceil(seconds / 60);
+  return minutes < 60
+    ? minutes + "m"
+    : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
+}
+function statusBadge(job) {
+  const mark = elem("span", "status " + job.status);
+  mark.append(
+    elem("span", "status-dot"),
+    elem("span", "", statusNames[job.status] || job.status),
+  );
+  return mark;
+}
+function fileAppearance(name) {
+  if (/\.(zip|7z|rar|tar|gz)$/i.test(name)) return ["zip", "amber"];
+  if (/\.(mp4|webm|mkv|mov)$/i.test(name)) return ["play", "violet"];
+  if (/\.(mp3|wav|flac|m4a|ogg)$/i.test(name)) return ["music", "violet"];
+  if (/\.(png|jpg|jpeg|webp|gif)$/i.test(name)) return ["image", "mint"];
+  if (/\.(pdf)$/i.test(name)) return ["pdf", "coral"];
+  return ["", "slate"];
+}
+function showJob(id) {
+  selected = id;
+  renderDetail();
+  $("detail-dialog").showModal();
+}
 function renderRows() {
   const query = $("search").value.trim().toLowerCase();
+  const sort = $("sort").value;
   let jobs = state.jobs.filter(
-    (j) =>
+    (job) =>
       (filter === "all" ||
-        (filter === "active" ? active(j) : j.status === filter)) &&
-      j.name.toLowerCase().includes(query),
+        (filter === "active" ? active(job) : job.status === filter)) &&
+      job.name.toLowerCase().includes(query),
   );
+  jobs.sort(sorts[sort] || sorts.newest);
   if (page === "overview") jobs = jobs.slice(0, 6);
-  const signature = JSON.stringify([jobs, filter, query]);
+  const signature = JSON.stringify([jobs, filter, query, [...pending]]);
   if (signature === lastRows) return;
   lastRows = signature;
-  const previous = document.activeElement?.dataset.job;
-  $("job-list").replaceChildren(
-    ...jobs.map((j) => {
-      const row = elem("button", "job-row row-grid"),
-        name = elem("span", "job-name"),
-        tile = elem("span", "file-icon"),
-        title = elem("span");
-      row.dataset.job = j.id;
-      tile.append(
-        icon(
-          /\.(zip|7z|rar)$/i.test(j.name) ? "file-earmark-zip" : "file-earmark",
-        ),
-      );
-      title.append(elem("b", "", j.name), elem("small", "", j.source));
-      name.append(tile, title);
-      const progress = elem("progress");
-      progress.max = 100;
-      if (j.total > 0 || j.status === "completed")
-        progress.value =
-          j.status === "completed" ? 100 : (100 * j.received) / j.total;
-      progress.setAttribute("aria-label", "Download progress");
-      row.append(
-        name,
-        elem("span", "status " + j.status, j.status),
-        elem("span", "", j.total ? bytes(j.total) : "—"),
-        progress,
-        icon("chevron-right"),
-      );
-      row.onclick = () => {
-        selected = j.id;
-        renderDetail();
-        $("detail-dialog").showModal();
-      };
-      return row;
-    }),
-  );
-  if (previous)
-    Array.from($("job-list").children)
-      .find((b) => b.dataset.job === previous)
+  const previous = document.activeElement?.dataset.focusKey;
+  const fragment = document.createDocumentFragment();
+  for (const job of jobs) fragment.append(renderJob(job));
+  $("job-list").replaceChildren(fragment);
+  if (previous) {
+    Array.from($("job-list").querySelectorAll("[data-focus-key]"))
+      .find((button) => button.dataset.focusKey === previous)
       ?.focus({ preventScroll: true });
+  }
   $("empty").hidden = jobs.length > 0;
   $("empty-title").textContent = query
     ? "No matching files"
@@ -164,6 +208,193 @@ function renderRows() {
       ? "Add a download link or capture a file from your browser."
       : "Files with this status appear here.";
 }
+function renderJob(job) {
+  const row = elem("div", "job-row row-grid");
+  row.dataset.job = job.id;
+  const name = elem("button", "job-name");
+  name.type = "button";
+  name.dataset.focusKey = job.id + "-name";
+  name.title = job.name;
+  name.onclick = () => showJob(job.id);
+  const [suffix, color] = fileAppearance(job.name);
+  const tile = elem("span", "file-icon " + color),
+    title = elem("span");
+  tile.append(icon("file-earmark" + (suffix ? "-" + suffix : "")));
+  title.append(elem("b", "", job.name), elem("small", "", job.source));
+  name.append(tile, title);
+
+  const progressCell = elem("div", "progress-cell"),
+    progress = elem("progress");
+  progress.max = 100;
+  const known = job.total > 0 || job.status === "completed";
+  if (known)
+    progress.value =
+      job.status === "completed" ? 100 : (100 * job.received) / job.total;
+  progress.setAttribute("aria-label", "Progress for " + job.name);
+  const progressText = known
+    ? Math.floor(progress.value) + "%"
+    : job.status === "downloading"
+      ? bytes(job.received)
+      : "?";
+  progressCell.append(elem("span", "", progressText));
+  if (known || job.status === "downloading") progressCell.append(progress);
+
+  const speed = elem("div", "job-speed");
+  speed.append(elem("b", "", job.speed > 0 ? bytes(job.speed) + "/s" : "?"));
+  const time = eta(job);
+  if (time) speed.append(elem("small", "", time + " left"));
+
+  const actions = elem("div", "row-actions");
+  const quick = rowActions[job.status];
+  if (quick) {
+    const [action, mark, label] = quick;
+    const button = rowButton(mark, label + " " + job.name, job.id + "-quick");
+    button.disabled = pending.has(job.id);
+    button.onclick = () => changeJob(job, action);
+    actions.append(button);
+  }
+  const details = rowButton(
+    "three-dots",
+    "Details for " + job.name,
+    job.id + "-details",
+  );
+  details.onclick = () => showJob(job.id);
+  actions.append(details);
+
+  row.append(
+    name,
+    statusBadge(job),
+    elem("span", "job-size", job.total ? bytes(job.total) : "?"),
+    progressCell,
+    speed,
+    actions,
+  );
+  return row;
+}
+function rowButton(mark, label, key) {
+  const button = elem("button", "icon-button");
+  button.type = "button";
+  button.dataset.focusKey = key;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(icon(mark));
+  return button;
+}
+async function changeJob(job, action) {
+  if (pending.has(job.id)) return;
+  if (
+    action === "cancel" &&
+    !(await confirmAction(
+      "Cancel download?",
+      "XDownload will discard the downloaded part of " + job.name + ".",
+      "Cancel download",
+    ))
+  )
+    return;
+  pending.add(job.id);
+  renderRows();
+  try {
+    await post("jobs/" + encodeURIComponent(job.id) + "/" + action);
+    if (action === "remove" && $("detail-dialog").open)
+      $("detail-dialog").close();
+    await refresh();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    pending.delete(job.id);
+    renderRows();
+    if ($("detail-dialog").open) renderDetail();
+  }
+}
+function confirmAction(title, copy, action) {
+  const dialog = $("confirm-dialog");
+  $("confirm-title").textContent = title;
+  $("confirm-copy").textContent = copy;
+  $("confirm-button").textContent = action;
+  return new Promise((resolve) => {
+    dialog.querySelector("form").onsubmit = (event) => {
+      event.preventDefault();
+      dialog.close();
+      resolve(event.submitter?.value === "confirm");
+    };
+    dialog.oncancel = () => resolve(false);
+    dialog.showModal();
+  });
+}
+function bulkActions() {
+  return {
+    "pause-all": [
+      "pause",
+      state.jobs.filter((job) =>
+        ["queued", "downloading"].includes(job.status),
+      ),
+    ],
+    "resume-all": [
+      "resume",
+      state.jobs.filter((job) => job.status === "paused"),
+    ],
+    "clear-completed": [
+      "remove",
+      state.jobs.filter((job) => job.status === "completed"),
+    ],
+  };
+}
+function renderBulk() {
+  for (const [id, [, jobs]] of Object.entries(bulkActions()))
+    $(id).disabled = bulkBusy || !jobs.length;
+}
+async function runBulk(id) {
+  if (bulkBusy) return;
+  const [action, jobs] = bulkActions()[id];
+  const ready = jobs.filter((job) => !pending.has(job.id));
+  if (!ready.length) return;
+  if (
+    action === "remove" &&
+    !(await confirmAction(
+      "Clear completed downloads?",
+      "This removes finished jobs from the queue. The downloaded files stay in their folders.",
+      "Clear completed",
+    ))
+  )
+    return;
+  bulkBusy = true;
+  ready.forEach((job) => pending.add(job.id));
+  renderBulk();
+  renderRows();
+  try {
+    if (action === "remove") {
+      const { removed } = await post("queue/clear-completed");
+      toast(removed + (removed === 1 ? " download removed" : " downloads removed"));
+      await refresh();
+      return;
+    }
+    const results = await Promise.allSettled(
+      ready.map((job) =>
+        post("jobs/" + encodeURIComponent(job.id) + "/" + action),
+      ),
+    );
+    const done = results.filter(
+      (result) => result.status === "fulfilled",
+    ).length;
+    const label = { pause: "paused", resume: "resumed", remove: "removed" }[
+      action
+    ];
+    toast(
+      done +
+        (done === 1 ? " download " : " downloads ") +
+        label +
+        (done < ready.length ? ". Some jobs had already changed." : ""),
+    );
+    await refresh();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    ready.forEach((job) => pending.delete(job.id));
+    bulkBusy = false;
+    renderBulk();
+    renderRows();
+  }
+}
 function renderDetail() {
   const job = state.jobs.find((j) => j.id === selected);
   if (!job) {
@@ -172,7 +403,7 @@ function renderDetail() {
   }
   $("detail-name").textContent = job.name;
   const rows = [
-    ["Status", job.status],
+    ["Status", statusNames[job.status] || job.status],
     [
       "Received",
       bytes(job.received) + (job.total ? " / " + bytes(job.total) : ""),
@@ -182,13 +413,22 @@ function renderDetail() {
     ["Save path", job.path],
     ["Transfer mode", job.mode || "Waiting"],
   ];
-  if (job.speed > 0 && job.total > job.received)
-    rows.push([
-      "Time remaining",
-      Math.ceil((job.total - job.received) / job.speed) + " s",
-    ]);
-  for (const [name, n] of Object.entries(job.per_adapter || {}))
-    rows.push([name, bytes(n)]);
+  if (eta(job)) rows.push(["Time remaining", eta(job)]);
+  const adapterData = Object.entries(job.per_adapter || {});
+  const contributions = elem("section", "adapter-contributions");
+  if (adapterData.length) {
+    const max = adapterData.reduce((sum, [, count]) => sum + count, 0);
+    contributions.append(elem("h3", "", "Connection usage"));
+    for (const [name, count] of adapterData) {
+      const label = elem("div", "contribution-label");
+      label.append(elem("span", "", name), elem("strong", "", bytes(count)));
+      const bar = elem("progress");
+      bar.max = Math.max(max, 1);
+      bar.value = count;
+      bar.setAttribute("aria-label", "Data received on " + name);
+      contributions.append(label, bar);
+    }
+  }
   if (job.error) rows.push(["Message", job.error]);
   const actions = elem("div", "detail-actions");
   const commands = {
@@ -208,15 +448,10 @@ function renderDetail() {
       ] || action[0].toUpperCase() + action.slice(1),
     );
     b.dataset.action = action;
-    b.onclick = async () => {
-      try {
-        await post("jobs/" + encodeURIComponent(job.id) + "/" + action);
-        if (action === "remove") $("detail-dialog").close();
-        await refresh();
-      } catch (e) {
-        toast(e.message);
-      }
-    };
+    if (action === "resume" && ["canceled", "failed"].includes(job.status))
+      b.textContent = "Retry";
+    b.disabled = pending.has(job.id);
+    b.onclick = () => changeJob(job, action);
     actions.append(b);
   }
   const focused = document.activeElement?.dataset.action;
@@ -226,6 +461,7 @@ function renderDetail() {
       r.append(elem("b", "", k), elem("span", "", v));
       return r;
     }),
+    contributions,
     actions,
   );
   if (focused)
@@ -239,11 +475,25 @@ function render() {
   [$("speed").textContent, $("speed-unit").textContent] =
     bytes(speed).split(" ");
   $("speed-unit").append("/s");
-  $("active-count").textContent = jobs.filter(active).length;
+  $("active-count").textContent = jobs.filter(
+    (j) => j.status === "downloading",
+  ).length;
+  $("peak-speed").textContent = bytes(Math.max(0, ...speedHistory)) + "/s";
+  $("queued-total").textContent = jobs.filter(
+    (j) => j.status === "queued",
+  ).length;
+  $("paused-total").textContent = jobs.filter(
+    (j) => j.status === "paused",
+  ).length;
+  $("completed-total").textContent = jobs.filter(
+    (j) => j.status === "completed",
+  ).length;
+  renderBulk();
+  if (page === "settings" && !settingsDirty) showSettings();
   $("received").textContent = bytes(jobs.reduce((s, j) => s + j.received, 0));
   $("live-label").textContent = speed
     ? "Receiving data"
-    : "Listening for transfers";
+    : "Waiting for transfers";
   $("nav-count").textContent = $("queue-count").textContent = jobs.length;
   const adapters = state.adapters || [],
     reachable = adapters.filter((a) => a.hasGateway);
@@ -258,10 +508,13 @@ function render() {
   if ($("detail-dialog").open) renderDetail();
 }
 async function refresh() {
+  const version = ++refreshVersion;
   try {
     const response = await fetch("/api/state", { cache: "no-store" });
     if (!response.ok) throw Error();
-    state = await response.json();
+    const next = await response.json();
+    if (version !== refreshVersion) return;
+    state = next;
     speedHistory.push(state.jobs.reduce((total, job) => total + job.speed, 0));
     if (speedHistory.length > 45) speedHistory.shift();
     render();
@@ -269,6 +522,7 @@ async function refresh() {
     $("offline").hidden = true;
     $("service-status").textContent = "Engine online";
   } catch {
+    if (version !== refreshVersion) return;
     $("offline").hidden = false;
     $("service-status").textContent = "Reconnecting";
   }
@@ -305,6 +559,7 @@ $("add-form").onsubmit = async (event) => {
   try {
     await post("jobs", {
       url: $("url").value.trim(),
+      filename: $("filename").value.trim() || null,
       destination: $("destination").value.trim() || null,
       adapters,
     });
@@ -370,11 +625,57 @@ function theme(dark) {
 $("theme").onclick = () =>
   theme(document.documentElement.dataset.theme !== "dark");
 theme(localStorage.getItem("theme") === "dark");
-$("dateline").textContent = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-}).format(new Date());
+$("sort").value = Object.hasOwn(sorts, localStorage.getItem("sort"))
+  ? localStorage.getItem("sort")
+  : "newest";
+$("sort").onchange = () => {
+  localStorage.setItem("sort", $("sort").value);
+  renderRows();
+};
+for (const id of Object.keys(bulkActions())) $(id).onclick = () => runBulk(id);
+$("paste-link").onclick = async () => {
+  try {
+    const url = (await navigator.clipboard.readText()).trim();
+    $("url").value = url;
+    $("url").focus();
+  } catch {
+    $("form-error").textContent = "Use Ctrl+V to paste the link.";
+    $("url").focus();
+  }
+};
+function showSettings() {
+  if (settingsDirty) return;
+  $("settings-folder").value = state.downloadFolder;
+  $("settings-parallel").value = state.parallel;
+  $("settings-parallel").max = state.maxParallel || 6;
+}
+$("settings-form").oninput = () => {
+  settingsDirty = true;
+};
+$("reset-folder").onclick = () => {
+  $("settings-folder").value = state.defaultFolder || state.downloadFolder;
+  settingsDirty = true;
+};
+$("settings-form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("save-settings").disabled = true;
+  $("settings-error").textContent = "";
+  try {
+    const settings = await post("settings", {
+      downloadFolder: $("settings-folder").value,
+      parallel: $("settings-parallel").valueAsNumber,
+    });
+    Object.assign(state, settings);
+    settingsDirty = false;
+    showSettings();
+    toast("Settings saved");
+    await refresh();
+  } catch (error) {
+    $("settings-error").textContent = error.message;
+  } finally {
+    $("save-settings").disabled = false;
+  }
+};
 function drawWave() {
   const canvas = $("wave"),
     w = canvas.clientWidth,

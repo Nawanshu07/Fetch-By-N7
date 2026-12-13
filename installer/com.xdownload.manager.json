@@ -1,0 +1,7 @@
+{
+  "name": "com.xdownload.manager",
+  "description": "XDownload Manager browser connection",
+  "path": "desktop\\engine\\native\\bin\\Release\\XDownload.NativeHost.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://hccdimglfikaddnpffeaamcoikepbbna/"]
+}

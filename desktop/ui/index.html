@@ -35,6 +35,9 @@
           <i aria-hidden="true" class="i-puzzle"></i
           ><span>Browser extension</span>
         </button>
+        <button class="nav-link" data-page="settings">
+          <i aria-hidden="true" class="i-sliders"></i><span>Settings</span>
+        </button>
       </nav>
       <div class="sidebar-foot">
         <button class="folder-shortcut" id="open-folder">
@@ -81,8 +84,10 @@
       <main id="main" tabindex="-1">
         <div class="page-heading">
           <div>
-            <div class="dateline" id="dateline"></div>
             <h1 id="page-title">Overview</h1>
+            <p id="page-description">
+              Monitor your downloads and internet connections.
+            </p>
           </div>
           <button class="primary new-download">
             <i aria-hidden="true" class="i-plus-lg"></i> New download
@@ -100,14 +105,14 @@
             <canvas id="wave" aria-hidden="true"></canvas>
             <div class="monitor-content">
               <div class="monitor-title">
-                <i aria-hidden="true" class="i-activity"></i> Transfer monitor
+                <i aria-hidden="true" class="i-activity"></i> Download speed
               </div>
               <div class="speed">
                 <span id="speed">0</span><span id="speed-unit">B/s</span>
               </div>
               <span class="live"
                 ><span class="live-dot"></span
-                ><span id="live-label">Listening for transfers</span></span
+                ><span id="live-label">Waiting for transfers</span></span
               >
             </div>
             <div class="monitor-bottom">
@@ -116,8 +121,8 @@
                 ><b id="active-count">0</b> active</span
               ><i class="divider"></i
               ><span
-                ><i aria-hidden="true" class="i-hdd"></i
-                ><b id="received">0 B</b> received</span
+                ><i aria-hidden="true" class="i-activity"></i
+                ><b id="peak-speed">0 B/s</b> peak</span
               >
             </div>
           </article>
@@ -139,6 +144,40 @@
             </button>
           </article>
         </section>
+        <div
+          class="transfer-stats"
+          id="transfer-stats"
+          aria-label="Queue totals"
+        >
+          <div class="stat">
+            <span class="stat-icon"
+              ><i aria-hidden="true" class="i-download"></i
+            ></span>
+            <div><span>In queue</span><strong id="queued-total">0</strong></div>
+          </div>
+          <div class="stat">
+            <span class="stat-icon"
+              ><i aria-hidden="true" class="i-pause-fill"></i
+            ></span>
+            <div><span>Paused</span><strong id="paused-total">0</strong></div>
+          </div>
+          <div class="stat">
+            <span class="stat-icon success"
+              ><i aria-hidden="true" class="i-check-circle"></i
+            ></span>
+            <div>
+              <span>Completed</span><strong id="completed-total">0</strong>
+            </div>
+          </div>
+          <div class="stat">
+            <span class="stat-icon"
+              ><i aria-hidden="true" class="i-hdd"></i
+            ></span>
+            <div>
+              <span>Data received</span><strong id="received">0 B</strong>
+            </div>
+          </div>
+        </div>
         <section class="card queue" id="queue">
           <div class="queue-title">
             <h2>
@@ -148,18 +187,42 @@
               View all <i aria-hidden="true" class="i-arrow-right"></i>
             </button>
           </div>
-          <div class="tabs" aria-label="Filter queue">
-            <button class="selected" data-filter="all" aria-pressed="true">
-              All files</button
-            ><button data-filter="active" aria-pressed="false">Active</button
-            ><button data-filter="paused" aria-pressed="false">Paused</button
-            ><button data-filter="completed" aria-pressed="false">
-              Completed
+          <div class="queue-tools">
+            <div class="tabs" aria-label="Filter queue">
+              <button class="selected" data-filter="all" aria-pressed="true">
+                All files</button
+              ><button data-filter="active" aria-pressed="false">Active</button
+              ><button data-filter="paused" aria-pressed="false">Paused</button
+              ><button data-filter="completed" aria-pressed="false">
+                Completed</button
+              ><button data-filter="failed" aria-pressed="false">Failed</button>
+            </div>
+            <label class="sort"
+              ><span class="sr-only">Sort downloads</span
+              ><i aria-hidden="true" class="i-sliders"></i>
+              <select id="sort">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">File name</option>
+                <option value="size">Largest first</option>
+              </select>
+            </label>
+          </div>
+          <div id="bulk-tools" class="bulk-tools">
+            <button class="text-button" id="pause-all">
+              <i class="i-pause-fill" aria-hidden="true"></i> Pause all
+            </button>
+            <button class="text-button" id="resume-all">
+              <i class="i-play-fill" aria-hidden="true"></i> Resume all
+            </button>
+            <button class="text-button" id="clear-completed">
+              <i class="i-trash3" aria-hidden="true"></i> Clear completed
             </button>
           </div>
           <div class="table-head row-grid">
             <span>File name</span><span>Status</span><span>Size</span
-            ><span>Progress</span><span></span>
+            ><span>Progress</span><span>Speed / ETA</span
+            ><span class="actions-head">Actions</span>
           </div>
           <div id="job-list"></div>
           <div id="empty" class="empty">
@@ -220,6 +283,36 @@
             </li>
           </ol>
         </section>
+        <section class="card extra-page settings-page" id="settings" hidden>
+          <div class="section-title">
+            <h2>Download defaults</h2>
+            <i aria-hidden="true" class="i-sliders"></i>
+          </div>
+          <form id="settings-form">
+            <label class="field"
+              >Save folder<input id="settings-folder" required
+            /></label>
+            <p>New browser and manual downloads use this folder by default.</p>
+            <button type="button" class="text-button" id="reset-folder">
+              Use Windows Downloads folder
+            </button>
+            <label class="field number-field"
+              >Simultaneous downloads
+              <input
+                id="settings-parallel"
+                type="number"
+                min="1"
+                max="6"
+                required
+              />
+            </label>
+            <p>New jobs wait in the queue once this limit is reached.</p>
+            <p class="form-error" id="settings-error" role="alert"></p>
+            <button type="submit" class="primary" id="save-settings">
+              Save settings
+            </button>
+          </form>
+        </section>
         <footer class="workspace-footer">
           <span
             ><i class="footer-dot"></i
@@ -237,7 +330,7 @@
             <i aria-hidden="true" class="i-x-lg"></i>
           </button>
         </div>
-        <h2>New download</h2>
+        <h2 id="add-title">New download</h2>
         <p>Paste a file link to add it to your queue.</p>
         <label class="field"
           >Download URL<input
@@ -248,6 +341,17 @@
             placeholder="https://example.com/file.zip"
             autocomplete="off"
         /></label>
+        <button type="button" class="text-button paste-link" id="paste-link">
+          <i class="i-copy" aria-hidden="true"></i> Paste from clipboard
+        </button>
+        <label class="field"
+          >File name <span class="field-note">Optional</span>
+          <input
+            id="filename"
+            placeholder="Use the name from the link"
+            maxlength="180"
+          />
+        </label>
         <label class="field"
           >Save folder<input
             id="destination"
@@ -270,7 +374,7 @@
         </div>
       </form>
     </dialog>
-    <dialog id="detail-dialog">
+    <dialog id="detail-dialog" aria-labelledby="detail-name">
       <div class="modal-top">
         <span class="modal-icon"
           ><i aria-hidden="true" class="i-file-earmark"></i></span
@@ -280,6 +384,16 @@
       </div>
       <h2 id="detail-name">Transfer details</h2>
       <div id="detail-body"></div>
+    </dialog>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-copy"></p>
+      <form method="dialog" class="modal-actions">
+        <button value="cancel" class="secondary" autofocus>Keep</button>
+        <button value="confirm" class="primary" id="confirm-button">
+          Continue
+        </button>
+      </form>
     </dialog>
     <div id="toast" role="status" hidden></div>
   </body>

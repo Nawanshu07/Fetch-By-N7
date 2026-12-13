@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {gofilePermission, handoff, makeRequest} from "../extension/handoff.js";
+import {handoff, makeRequest} from "../extension/handoff.js";
 
 const item = {
   state: "in_progress", danger: "safe", id: 9,
@@ -96,19 +96,15 @@ test("reports both copies if the browser cannot cancel an accepted handoff", asy
   assert.equal(api.events.at(-1), "Queued in XDownload. Check the browser copy.");
 });
 
-test("reads the GoFile cookie only for a supported transfer with permission", async () => {
+test("automatically reads the GoFile cookie only for a supported transfer", async () => {
   const gofile = "https://store-na-phx-1.gofile.io/download/web/folder/file.rar";
-  for (const [url, allowed, expected] of [[gofile, true, true], [gofile, false, false],
-    ["https://store.gofile.io.example.org/download/web/file.rar", true, false]]) {
+  for (const [url, expected] of [[gofile, true],
+    ["https://store.gofile.io.example.org/download/web/file.rar", false]]) {
     let checked = false;
     const api = browser(true, request => {
       assert.equal(request.gofileToken, expected ? "fake-token" : undefined);
       return {ok: true, requestId: request.requestId, id: "job"};
     });
-    api.permissions = {contains: async request => {
-      assert.deepEqual(request, gofilePermission);
-      return allowed;
-    }};
     api.cookies = {get: async details => {
       checked = true;
       assert.deepEqual(details, {url: gofile, name: "accountToken"});

@@ -1,4 +1,4 @@
-import {gofilePermission, nativeRequest} from "./handoff.js";
+import {nativeRequest} from "./handoff.js";
 
 const capture = document.querySelector("#capture");
 const media = document.querySelector("#media");
@@ -6,8 +6,6 @@ const status = document.querySelector("#status");
 const indicator = document.querySelector("#indicator");
 const retry = document.querySelector("#retry");
 const outcome = document.querySelector("#outcome");
-const gofile = document.querySelector("#gofile");
-const gofileNote = document.querySelector("#gofile-note");
 
 async function checkConnection() {
   retry.hidden = true;
@@ -47,26 +45,3 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 retry.addEventListener("click", checkConnection);
 checkConnection();
-
-async function showGofilePermission() {
-  const connected = await chrome.permissions.contains(gofilePermission);
-  gofile.dataset.connected = String(connected);
-  gofile.textContent = connected ? "Disconnect GoFile" : "Connect GoFile";
-  gofile.disabled = false;
-  gofileNote.textContent = connected ? "GoFile session access is enabled." :
-    "Use your GoFile session for downloads from GoFile.";
-}
-
-gofile.addEventListener("click", async () => {
-  gofile.disabled = true;
-  try {
-    if (gofile.dataset.connected === "true") {
-      await chrome.permissions.remove(gofilePermission);
-    } else {
-      await chrome.permissions.request(gofilePermission);
-    }
-  } finally {
-    await showGofilePermission();
-  }
-});
-showGofilePermission();

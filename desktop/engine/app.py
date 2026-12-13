@@ -130,7 +130,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             return
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if path == "/api/health":
-            self.send_json({"application": "XDownload"})
+            self.send_json({"application": "XDownload", "installation": str(ROOT), "pid": os.getpid()})
             return
         if path == "/api/state":
             manager = self.server.manager
@@ -138,7 +138,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                 self.server.next_adapter_scan = time.monotonic() + 15
                 self.server.adapters = available_adapters()
             self.send_json({"jobs": manager.snapshot(), "adapters": self.server.adapters,
-                            "downloadFolder": str(manager.folder), "pid": os.getpid()})
+                            **manager.settings(), "pid": os.getpid()})
             return
         candidate = (UI / (path.lstrip("/") or "index.html")).resolve()
         if not candidate.is_relative_to(UI) or not candidate.is_file():
@@ -159,6 +159,14 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Expected a JSON object.")
             manager = self.server.manager
+            if self.path == "/api/stop-installation":
+                if (self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site")
+                        or payload.get("installation") != str(ROOT)):
+                    self.send_error(403)
+                    return
+                self.send_json({"ok": True})
+                self.server.shutdown()
+                return
             if self.path == "/api/jobs":
                 job = manager.add(payload["url"], payload.get("filename"), payload.get("destination"),
                                   payload.get("adapters"))
@@ -167,6 +175,12 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             if self.path == "/api/browser-job":
                 job = manager.add_browser(payload)
                 self.send_json({"id": job, "ok": True}, 201)
+                return
+            if self.path == "/api/settings":
+                self.send_json(manager.save_settings(payload["downloadFolder"], payload["parallel"]))
+                return
+            if self.path == "/api/queue/clear-completed":
+                self.send_json({"removed": manager.clear_completed()})
                 return
             if self.path == "/api/extension-folder":
                 os.startfile(EXTENSION)

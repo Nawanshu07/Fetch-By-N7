@@ -1,0 +1,23 @@
+# Windows x64 installer
+
+Run `installer\dist\XDownload-Setup-x64.exe`. Setup installs for the current user, adds a Start menu shortcut, and can register the native messaging host for Chrome and Edge. The desktop shortcut is optional. The package includes Python and the self-contained .NET transfer engine.
+
+For browser capture, enable developer mode in Chrome or Edge and load the `browser\extension` folder inside the installed application directory. The desktop app's browser settings can open this folder. Each browser profile loads the extension once. If you already use the extension from this source folder, reload it to pick up the update. GoFile capture is automatic once the updated extension is enabled.
+
+Use **Installed apps → XDownload Manager → Uninstall** to remove the program. Completed downloads and the per-user queue under `%LOCALAPPDATA%\XDownloadManager\data` stay on disk. Setup uses the bundled Windows application icon and produces an unsigned executable.
+
+## Build
+
+On a Windows x64 build machine, install the .NET 10 SDK and Inno Setup 6. Windows supplies the .NET Framework compiler used for the two small launchers. Run the following command from the repository root.
+
+```powershell
+.\installer\Build.ps1
+```
+
+The build downloads the official Python 3.14.11 Windows x64 embeddable package and checks its SHA-256 against the published release checksum. It retains a verified archive in the user's build cache. The transfer engine is published for `win-x64`. [Python release files](https://www.python.org/downloads/release/python-31411/)
+
+The optional switches `-Compiler` and `-Dotnet` select particular build tool executables. Output is written to `installer\dist\XDownload-Setup-x64.exe`.
+
+## Isolated installation check
+
+For verification, add `/XDOWNLOADTEST /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS` and `/DIR="<temporary folder>"` to the installer command. This mode skips browser host registration, user shortcuts and the Installed apps entry. Run `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` inside the test folder to uninstall. Assign separate `XDOWNLOAD_DATA_DIR`, `XDOWNLOAD_DOWNLOAD_DIR` and `XDOWNLOAD_PORT` values when launching a test instance alongside a live installation.

@@ -154,6 +154,13 @@ async function main() {
   let managerPid;
   try {
     browser = await openBrowser(root, 'capture', extension, env);
+    const gofile = 'https://store-na-phx-1.gofile.io/download/web/test/fixture.bin';
+    await browser.context.addCookies([{name: 'accountToken', value: 'test-only-gofile-cookie',
+      url: gofile, secure: true, sameSite: 'Lax'}]);
+    assert.equal(await browser.worker.evaluate(async url =>
+      (await chrome.cookies.get({url, name: 'accountToken'}))?.value, gofile
+    ), 'test-only-gofile-cookie', 'GoFile access works immediately after loading the extension');
+    console.log('PASS GoFile session is available without a separate connection step');
     await browser.page.goto(origin);
     await browser.page.getByRole('link', { name: 'capture', exact: true }).click();
     const getState = async () => {
@@ -167,7 +174,11 @@ async function main() {
         managerPid = state.pid;
         return state.jobs.length && state;
       } catch (error) {
-        if (error.cause?.code === 'ECONNREFUSED') return false;
+        if (error.cause?.code === 'ECONNREFUSED') {
+          const {lastOutcome} = await browser.worker.evaluate(() => chrome.storage.local.get('lastOutcome'));
+          if (lastOutcome) throw new Error('Manager failed to start for browser download: ' + lastOutcome);
+          return false;
+        }
         throw error;
       }
     });

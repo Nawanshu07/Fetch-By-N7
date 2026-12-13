@@ -26,7 +26,7 @@ The first hardware test should use home Ethernet or Wi-Fi plus USB tethering ove
 - Pause, resume, retry, or cancel downloads and open completed files or their folders. Restore the queue after restarting the app.
 - Use the default connection for everyday downloads. Let the user opt into two selected adapters and explicitly allow any connection Windows reports as metered. Show which adapter is active and how much data it used.
 - Support ordinary single-stream downloads, segmented downloads over one adapter, and segmented downloads over two adapters when the origin supports them. Explain when a transfer falls back to a single connection or needs to restart.
-- Capture eligible direct HTTP and HTTPS downloads from Chrome and Edge through a local native messaging host. Authenticated browser handoffs, schedules, and additional platforms remain future work.
+- Capture eligible direct HTTP and HTTPS downloads from Chrome and Edge through a local native messaging host. GoFile uses the current browser session automatically. Additional authenticated sites, schedules, and other platforms remain future work.
 
 ## Desktop interface
 
@@ -47,5 +47,5 @@ See the [prototype instructions](prototype/README.md) for the CLI and benchmark 
 
 ## Open decisions
 
-- The development build uses a local Python and SQLite queue with the C# range downloader for explicitly selected adapters. The dashboard runs in a dedicated Chrome or Edge app window.
+- The app uses a local Python and SQLite queue with the C# range downloader for explicitly selected adapters. The dashboard runs in a dedicated Chrome or Edge app window. The Windows x64 setup bundles both runtimes and can register the browser messaging host.
 - Set default concurrency and chunk sizing from measurements. Treat near-double speed as a favorable case to demonstrate, with published numbers tied to the test setup.

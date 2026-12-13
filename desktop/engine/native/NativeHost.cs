@@ -9,7 +9,8 @@ internal static class NativeHost
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string script = Path.GetFullPath(Path.Combine(root, "..", "..", "..", "native_host.py"));
-        string python = File.ReadAllText(Path.Combine(root, "python-path.txt")).Trim();
+        string python = Path.GetFullPath(Path.Combine(root,
+            File.ReadAllText(Path.Combine(root, "python-path.txt")).Trim()));
         var info = new ProcessStartInfo(python, "-E -s -u \"" + script + "\"");
         info.UseShellExecute = false;
         info.CreateNoWindow = true;

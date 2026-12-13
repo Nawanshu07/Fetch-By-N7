@@ -62,6 +62,9 @@ def safe_name(name):
 
 
 def cli():
+    packaged = ROOT / "runtime/transfer/XDownload.Prototype.exe"
+    if packaged.is_file():
+        return [str(packaged)]
     local = Path(os.environ["LOCALAPPDATA"]) / "XDownloadManager/dotnet/dotnet.exe"
     dotnet = str(local) if local.is_file() else shutil.which("dotnet")
     dll = ROOT / "prototype/bin/Release/net10.0/XDownload.Prototype.dll"
@@ -90,11 +93,15 @@ class Stopped(Exception):
 
 
 class DownloadManager:
+    MAX_TRANSFERS = 6
+
     def __init__(self):
         self.data = Path(os.environ.get("XDOWNLOAD_DATA_DIR", Path(os.environ["LOCALAPPDATA"]) / "XDownloadManager/data"))
-        self.folder = Path(os.environ.get("XDOWNLOAD_DOWNLOAD_DIR", Path.home() / "Downloads"))
+        self.default_folder = Path(os.environ.get("XDOWNLOAD_DOWNLOAD_DIR", Path.home() / "Downloads"))
+        self.folder = self.default_folder
+        self.parallel = 2
         self.data.mkdir(parents=True, exist_ok=True)
-        self.folder.mkdir(parents=True, exist_ok=True)
+        self.default_folder.mkdir(parents=True, exist_ok=True)
         self.stop = threading.Event()
         self.wake = threading.Event()
         self.lock = threading.RLock()
@@ -108,16 +115,47 @@ class DownloadManager:
                 status TEXT, total INTEGER DEFAULT 0, received INTEGER DEFAULT 0, speed REAL DEFAULT 0,
                 error TEXT DEFAULT '', source TEXT, created REAL, adapters TEXT, per_adapter TEXT DEFAULT '{}',
                 mode TEXT DEFAULT '', etag TEXT, final_url TEXT)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS preferences (
+                singleton INTEGER PRIMARY KEY CHECK (singleton=1), folder TEXT NOT NULL, parallel INTEGER NOT NULL)""")
+            saved = db.execute("SELECT folder, parallel FROM preferences WHERE singleton=1").fetchone()
+            if saved:
+                self.folder = Path(saved["folder"])
+                self.parallel = saved["parallel"]
+
+    def settings(self):
+        with self.lock:
+            return {"downloadFolder": str(self.folder), "defaultFolder": str(self.default_folder),
+                    "parallel": self.parallel, "maxParallel": self.MAX_TRANSFERS}
+
+    def save_settings(self, folder, parallel):
+        if not isinstance(folder, str) or not folder.strip():
+            raise ValueError("Enter an existing save folder.")
+        candidate = Path(folder.strip()).expanduser()
+        if not candidate.is_absolute() or not candidate.is_dir():
+            raise ValueError("Choose an existing save folder.")
+        candidate = candidate.resolve()
+        if type(parallel) is not int or not 1 <= parallel <= self.MAX_TRANSFERS:
+            raise ValueError(f"Choose between 1 and {self.MAX_TRANSFERS} simultaneous downloads.")
+        with self.lock:
+            with self.db() as db:
+                db.execute("""INSERT INTO preferences VALUES (1,?,?)
+                           ON CONFLICT(singleton) DO UPDATE SET folder=excluded.folder, parallel=excluded.parallel""",
+                           (str(candidate), parallel))
+            self.folder = candidate
+            self.parallel = parallel
+        self.wake.set()
+        return self.settings()
 
     @contextlib.contextmanager
     def db(self):
-        conn = sqlite3.connect(self.data / "queue.sqlite", timeout=10)
-        conn.row_factory = sqlite3.Row
-        try:
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        with self.lock:
+            conn = sqlite3.connect(self.data / "queue.sqlite", timeout=10)
+            conn.row_factory = sqlite3.Row
+            try:
+                with conn:
+                    yield conn
+            finally:
+                conn.close()
 
     def snapshot(self):
         with self.db() as db:
@@ -229,7 +267,7 @@ class DownloadManager:
                 done = Path(row["path"]).is_file() and not self.part(row).exists()
                 db.execute("UPDATE jobs SET status=?,speed=0 WHERE id=?", ("completed" if done else "queued", row["id"]))
             db.execute("UPDATE jobs SET status='queued',speed=0 WHERE status='downloading'")
-        for _ in range(2):
+        for _ in range(self.MAX_TRANSFERS):
             thread = threading.Thread(target=self._worker, daemon=True)
             thread.start()
             self.threads.append(thread)
@@ -250,6 +288,10 @@ class DownloadManager:
     @staticmethod
     def part(row):
         return Path(row["path"]).with_name(f".xdownload-{row['id']}.part")
+
+    def clear_completed(self):
+        with self.db() as db:
+            return db.execute("DELETE FROM jobs WHERE status='completed'").rowcount
 
     def action(self, job_id, action):
         with self.lock:
@@ -284,8 +326,10 @@ class DownloadManager:
     def _worker(self):
         while not self.stop.is_set():
             with self.lock, self.db() as db:
-                candidates = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created")
-                row = next((r for r in candidates if r["id"] not in self.active), None)
+                row = None
+                if len(self.active) < self.parallel:
+                    candidates = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created").fetchall()
+                    row = next((r for r in candidates if r["id"] not in self.active), None)
                 if row:
                     event = threading.Event()
                     self.active[row["id"]] = event
@@ -313,6 +357,7 @@ class DownloadManager:
                     os.rename(partial, row["path"])  # Windows never replaces an existing destination.
                     self._update(row, status="completed")
                     self.gofile_sessions.pop(row["id"], None)
+                    self.active.pop(row["id"], None)
             except Exception as exc:
                 with self.lock:
                     if not event.is_set():
@@ -320,8 +365,9 @@ class DownloadManager:
             finally:
                 with self.lock:
                     self.active.pop(row["id"], None)
-                    current = self.row(row["id"])
-                    if current["status"] == "canceled":
+                    with self.db() as db:
+                        current = db.execute("SELECT status FROM jobs WHERE id=?", (row["id"],)).fetchone()
+                    if current and current["status"] == "canceled":
                         self.part(row).unlink(missing_ok=True)
                         self._update(row, received=0, per_adapter="{}")
 

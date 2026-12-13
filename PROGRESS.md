@@ -1,12 +1,13 @@
 # XDownload Manager progress
 
-**Current phase** — The [Windows desktop development build](README.md) and browser handoff are working. The two-internet-link speed comparison is pending.
+**Current phase** — The Windows x64 setup, redesigned desktop queue, and automatic GoFile handoff are in version 0.4.0. The two-internet-link speed comparison is pending.
 
 ## Milestones
 
 - [x] Define product goals, engineering approach, UI direction, and acceptance checks.
 - [x] Verify socket binding, parallel ranges, and file assembly with Windows integration checks.
 - [x] Build the desktop dashboard and verify direct browser download handoff.
+- [x] Build the Windows setup and verify installation, packaged queue operation, and uninstall.
 - [ ] Prove one HTTPS file can be assembled from ranges fetched concurrently over two Windows network adapters.
 - [ ] Build the download engine and verify recovery and single-stream fallback.
 - [ ] Build and test the desktop MVP.
@@ -53,6 +54,13 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Changed** — Added the GoFile-only connection in extension 0.3.0. With permission, the extension supplies the existing GoFile cookie to the local desktop for GoFile storage downloads. The desktop keeps it in memory and strips it on redirects.
 - **Verified** — Chrome's fallback reason reported that the file required the browser session. The GoFile storage URL returned HTTP 200 with HTML to a request without credentials. GoFile's public account script confirmed it sets the `accountToken` cookie. Seven extension tests, four desktop tests, and the isolated Chromium handoff suite passed. Scoped-cookie tests verified no redirect forwarding or queue persistence.
 - **Remaining** — The live archive requires the user's GoFile permission in regular Chrome. The existing Chrome transfer was left in place.
+
+### 2026-12-14 — Codex, packaging agent, and integration agent — Windows setup and queue redesign
+
+- **Changed** — Refreshed the logo and desktop UI. Added row and bulk controls, sorting, speed and ETA, a failed filter, and configurable default folder and transfer count. Queue updates now release SQLite cursors before the next write. Clearing completed history is a single database operation.
+- **Browser** — Extension 0.4.0 uses the active GoFile session automatically for eligible GoFile file downloads. Removed the dedicated connection switch. The standard extension installation or reload enables the GoFile site permission. The desktop still scopes the cookie to GoFile storage and keeps it out of persistent settings and history.
+- **Setup** — Added an Inno Setup build in `installer/` with bundled Python, a self-contained Windows transfer engine, native browser messaging, and shortcuts. The unsigned executable is `installer/dist/XDownload-Setup-x64.exe`.
+- **Verified** — Seven extension tests, four desktop unit tests, live Chromium capture and media tests, and the real-transfer queue suite passed. Chromium confirmed immediate access to a synthetic GoFile session after loading the extension. In an isolated install on the development machine, the bundled transfer worker and native host ran, queue tests passed against the installed build, and uninstall succeeded. The live GoFile archive was left undisturbed and the new setup has not been tested on a separate clean Windows machine.
 
 ## Entry template
 
