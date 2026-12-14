@@ -2,6 +2,7 @@
 bin/
 obj/
 /installer/dist/
+/XDownload-Setup-x64.exe
 /artifacts/
 *.user
 *.suo
