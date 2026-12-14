@@ -71,6 +71,15 @@ def launch_browser(executable, *arguments):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def open_browser_extensions(browser):
+    if not isinstance(browser, str) or browser not in BROWSERS:
+        raise ValueError("Choose Chrome or Edge.")
+    executable = browser_executable(browser)
+    if not executable:
+        raise ValueError("This browser was not found. Open its Extensions page manually.")
+    launch_browser(executable, f"{browser}://extensions/")
+
+
 def show_window(browser_setup=False):
     if os.environ.get("XDOWNLOAD_NO_WINDOW") == "1":
         return
@@ -202,13 +211,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             if self.path == "/api/extension-folder":
                 os.startfile(EXTENSION)
             elif self.path == "/api/browser-extensions":
-                browser = payload.get("browser")
-                if browser not in BROWSERS:
-                    raise ValueError("Choose Chrome or Edge.")
-                executable = browser_executable(browser)
-                if not executable:
-                    raise ValueError("This browser was not found. Open its Extensions page manually.")
-                launch_browser(executable, f"{browser}://extensions/")
+                open_browser_extensions(payload.get("browser"))
             elif self.path == "/api/download-folder":
                 os.startfile(manager.folder)
             else:
@@ -245,6 +248,11 @@ def serve():
 if __name__ == "__main__":
     if "--serve" in sys.argv:
         serve()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--open-extensions":
+        try:
+            open_browser_extensions(sys.argv[2])
+        except (OSError, ValueError) as exc:
+            sys.exit(str(exc))
     else:
         ensure_service()
         show_window(browser_setup="--browser-setup" in sys.argv)
