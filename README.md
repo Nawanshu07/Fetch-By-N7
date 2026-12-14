@@ -28,8 +28,12 @@ The launcher opens the dashboard in a dedicated browser app window when Chrome o
 
 Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, then choose **Load unpacked** and select `browser\extension` from the installed app or the source folder. GoFile handoff automatically uses the active GoFile session. Supported direct downloads appear in the desktop queue. The browser continues its own download if the desktop host declines the request. See the [browser setup guide](browser/README.md).
 
+## YouTube quality
+
+Choose **YouTube quality** in the browser popup or when pasting a YouTube link into the desktop app. The default is 1080p. **Best available** selects the highest compatible MP4. The setup bundles FFmpeg to join separate video and audio tracks without re-encoding. The queue shows the actual downloaded resolution.
+
 ## Use two connections
 
 In **New download**, select up to two adapters. Eligible servers must support byte ranges and identify the same file with a strong ETag. The app can fall back to a single stream. The speed improvement depends on independent internet links and the server's capacity. The [benchmark guide](prototype/README.md#compare-two-real-connections) compares each link alone with both in use.
 
-See [GOAL.md](GOAL.md) for project scope and [PROGRESS.md](PROGRESS.md) for verified milestones.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the folder layout and test commands, [GOAL.md](GOAL.md) for project scope, and [PROGRESS.md](PROGRESS.md) for verified milestones.

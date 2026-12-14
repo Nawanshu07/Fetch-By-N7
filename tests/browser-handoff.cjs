@@ -295,6 +295,14 @@ async function main() {
 
     const popup = await browser.context.newPage();
     await popup.goto(new URL('popup.html', browser.worker.url()).href);
+    const quality = popup.getByRole('combobox', { name: /YouTube quality/ });
+    assert.equal(await quality.inputValue(), '1080');
+    await quality.selectOption('720');
+    await until('the YouTube quality preference to save', () =>
+      browser.worker.evaluate(async () => (await chrome.storage.local.get('youtubeQuality')).youtubeQuality === '720'));
+    await popup.reload();
+    assert.equal(await quality.inputValue(), '720');
+    console.log('PASS YouTube quality selection persists in the extension');
     await popup.getByRole('switch', { name: /Capture downloads/i }).uncheck();
     await browser.page.getByRole('link', { name: 'fallback', exact: true }).click();
     await until('Chromium to save the attachment with capture turned off',

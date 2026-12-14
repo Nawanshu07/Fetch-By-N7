@@ -358,7 +358,19 @@
             name="destination"
             placeholder="Default Downloads folder"
         /></label>
-        <fieldset>
+        <label class="field" id="youtube-quality-field" hidden>
+          YouTube quality
+          <select id="youtube-quality">
+            <option value="best">Best available</option>
+            <option value="2160">4K</option>
+            <option value="1440">1440p</option>
+            <option value="1080" selected>1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select>
+        </label>
+        <fieldset id="connection-field">
           <legend>Connections</legend>
           <div id="adapter-options"></div>
           <small id="adapter-hint"

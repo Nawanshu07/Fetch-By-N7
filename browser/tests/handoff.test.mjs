@@ -148,10 +148,12 @@ test("the YouTube context menu submits a video job instead of its HTML page", as
     assert.equal(request.kind, "youtube");
     assert.equal(request.url, watch);
     assert.equal(request.filename, "Video title");
+    assert.equal(request.quality, "2160");
     return {ok: true, requestId: request.requestId, id: "job"};
   });
   const done = new Promise((resolve) => api.action = {setBadgeText: resolve});
   api.downloads.onDeterminingFilename = event();
+  api.storage.local.get = async () => ({youtubeQuality: "2160"});
   api.runtime.onMessage = event();
   api.runtime.onInstalled = event();
   let click;

@@ -19,8 +19,9 @@ $cache = Join-Path $env:LOCALAPPDATA 'XDownloadManager\build-cache'
 $pythonZip = Join-Path $cache 'python-3.14.11-embed-amd64.zip'
 $pythonHash = '52B9775FE08EB7344068FB2EA161482CD78FDCCBBE921603271CD60AAAEC5964'
 $youtubeCache = Join-Path $cache 'youtube-2026.12.12'
+$ffmpegCache = Join-Path $cache 'ffmpeg-9.1'
 $outputDir = Join-Path $PSScriptRoot 'dist'
-New-Item -ItemType Directory -Force -Path $stage,$cache,$outputDir,$youtubeCache | Out-Null
+New-Item -ItemType Directory -Force -Path $stage,$cache,$outputDir,$youtubeCache,$ffmpegCache | Out-Null
 
 function Get-ReleaseFile($Url, $Path, $Sha256) {
     if (!(Test-Path -LiteralPath $Path) -or ($Sha256 -and (Get-FileHash -LiteralPath $Path).Hash -ne $Sha256)) {
@@ -61,6 +62,17 @@ try {
     foreach ($file in 'yt-dlp.pyz','qjs.exe','QuickJS-LICENSE.txt','yt-dlp-LICENSE.txt','yt-dlp-THIRD-PARTY.txt') {
         Copy-Item -LiteralPath (Join-Path $youtubeCache $file) -Destination $youtubeDir
     }
+    $ffmpegZip = Join-Path $cache 'ffmpeg-9.1-essentials_build.zip'
+    Get-ReleaseFile 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' $ffmpegZip 'B9BBBB3ACECE000CBEEC994F856649354E52C773807841E78908374B24D658FD'
+    $ffmpegStage = Join-Path $ffmpegCache 'release'
+    New-Item -ItemType Directory -Force -Path $ffmpegStage | Out-Null
+    & tar.exe -xf $ffmpegZip -C $ffmpegStage 'ffmpeg-9.1-essentials_build/bin/ffmpeg.exe' 'ffmpeg-9.1-essentials_build/LICENSE' 'ffmpeg-9.1-essentials_build/README.txt'
+    if ($LASTEXITCODE -ne 0) { throw 'FFmpeg archive extraction failed.' }
+    $ffmpegFiles = Join-Path $ffmpegStage 'ffmpeg-9.1-essentials_build'
+    Copy-Item -LiteralPath (Join-Path $ffmpegFiles 'bin\ffmpeg.exe') -Destination $ffmpegCache -Force
+    Copy-Item -LiteralPath (Join-Path $ffmpegCache 'ffmpeg.exe') -Destination $youtubeDir
+    Copy-Item -LiteralPath (Join-Path $ffmpegFiles 'LICENSE') -Destination (Join-Path $youtubeDir 'FFmpeg-LICENSE.txt')
+    Copy-Item -LiteralPath (Join-Path $ffmpegFiles 'README.txt') -Destination (Join-Path $youtubeDir 'FFmpeg-README.txt')
 
     $icon = Join-Path $repo 'desktop\ui\assets\app-icon.ico'
     & $csc /nologo /target:winexe /platform:x64 "/win32icon:$icon" /reference:System.Windows.Forms.dll "/out:$stage\XDownload Manager.exe" (Join-Path $PSScriptRoot 'Launcher.cs')

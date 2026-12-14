@@ -169,7 +169,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                 return
             if self.path == "/api/jobs":
                 job = manager.add(payload["url"], payload.get("filename"), payload.get("destination"),
-                                  payload.get("adapters"))
+                                  payload.get("adapters"), quality=payload.get("quality"))
                 self.send_json({"id": job, "ok": True}, 201)
                 return
             if self.path == "/api/browser-job":

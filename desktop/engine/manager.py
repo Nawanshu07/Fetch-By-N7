@@ -115,7 +115,9 @@ class DownloadManager:
                 id TEXT PRIMARY KEY, request_id TEXT UNIQUE, url TEXT, name TEXT, path TEXT COLLATE NOCASE UNIQUE,
                 status TEXT, total INTEGER DEFAULT 0, received INTEGER DEFAULT 0, speed REAL DEFAULT 0,
                 error TEXT DEFAULT '', source TEXT, created REAL, adapters TEXT, per_adapter TEXT DEFAULT '{}',
-                mode TEXT DEFAULT '', etag TEXT, final_url TEXT)""")
+                mode TEXT DEFAULT '', etag TEXT, final_url TEXT, quality TEXT)""")
+            if "quality" not in {column["name"] for column in db.execute("PRAGMA table_info(jobs)")}:
+                db.execute("ALTER TABLE jobs ADD COLUMN quality TEXT")
             db.execute("""CREATE TABLE IF NOT EXISTS preferences (
                 singleton INTEGER PRIMARY KEY CHECK (singleton=1), folder TEXT NOT NULL, parallel INTEGER NOT NULL)""")
             saved = db.execute("SELECT folder, parallel FROM preferences WHERE singleton=1").fetchone()
@@ -186,7 +188,7 @@ class DownloadManager:
         if payload.get("kind") == "youtube":
             if not youtube.video_id(url):
                 raise ValueError("Select a YouTube video to download.")
-            return self.add(url, payload.get("filename"), request_id=key)
+            return self.add(url, payload.get("filename"), request_id=key, quality=payload.get("quality"))
         # The verified response itself is consumed by the download worker. Opening a
         # separate probe can spend a one-time URL or start two identical transfers.
         gofile_token = payload.get("gofileToken")
@@ -228,7 +230,7 @@ class DownloadManager:
             if response is not None:
                 response.close()
 
-    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None):
+    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None, quality=None):
         url = url_checked(url)
         if adapters is None:
             adapters = []
@@ -240,11 +242,15 @@ class DownloadManager:
         if video:
             if adapters:
                 raise ValueError("YouTube downloads use the default connection.")
+            quality = youtube.DEFAULT_QUALITY if quality is None else quality
+            if not isinstance(quality, str) or quality not in youtube.QUALITIES:
+                raise ValueError("Choose a supported YouTube quality.")
             youtube.tools()
             source = "YouTube"
             url = youtube.watch_url(video)
             name = safe_name(re.sub(r"\.mp4$", "", filename or f"YouTube-{video}", flags=re.I))[:176] + ".mp4"
         else:
+            quality = None
             name = safe_name(filename or urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]))
         folder = Path(destination or self.folder).expanduser()
         if not folder.is_absolute() or not folder.is_dir():
@@ -262,9 +268,9 @@ class DownloadManager:
                 path = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
                 number += 1
             job_id = uuid.uuid4().hex
-            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters)
-                       VALUES(?,?,?,?,?,'queued',?,?,?)""",
-                       (job_id, request_id, url, path.name, str(path), source, time.time(), json.dumps(adapters)))
+            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,quality)
+                       VALUES(?,?,?,?,?,'queued',?,?,?,?)""",
+                       (job_id, request_id, url, path.name, str(path), source, time.time(), json.dumps(adapters), quality))
         self.wake.set()
         return job_id
 
@@ -397,12 +403,28 @@ class DownloadManager:
         for attempt in range(2):
             if event.is_set():
                 raise Stopped()
-            self._update(row, mode="Finding YouTube MP4", speed=0)
-            media = youtube.resolve(row["url"], event)
+            self._update(row, mode="Finding YouTube quality", received=0, total=0, speed=0, per_adapter="{}")
+            media = youtube.resolve(row["url"], event, row["quality"] or youtube.DEFAULT_QUALITY)
             if event.is_set():
                 raise Stopped()
+            last_time = time.monotonic()
+            last_bytes = 0
+            mode = ""
+
+            def progress(stage, received, total):
+                nonlocal last_time, last_bytes, mode
+                now = time.monotonic()
+                interval = now - last_time
+                if mode != stage or interval >= 0.25:
+                    speed = (received - last_bytes) / interval if interval >= 0.25 and mode == stage else 0
+                    self._update(row, mode=stage, received=received, total=total, speed=speed,
+                                 per_adapter=json.dumps({"Default connection": received}))
+                    mode, last_time, last_bytes = stage, now, received
+
             try:
-                self._stream(row, event, media)
+                youtube.save(media, self.part(row), event, progress)
+                self._update(row, mode=media.label, speed=0,
+                             per_adapter=json.dumps({"Default connection": self.part(row).stat().st_size}))
                 return
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
                 if isinstance(error, urllib.error.HTTPError) and error.code == 429:
@@ -415,14 +437,10 @@ class DownloadManager:
                 if attempt or not retryable:
                     raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
 
-    def _stream(self, row, event, media=None):
+    def _stream(self, row, event):
         partial = self.part(row)
-        offset = partial.stat().st_size if media is None and partial.is_file() and row["etag"] else 0
+        offset = partial.stat().st_size if partial.is_file() and row["etag"] else 0
         headers = dict(HEADERS)
-        source_url = row["url"]
-        if media:
-            source_url, media_headers = media
-            headers.update(media_headers)
         if offset:
             headers.update({"Range": f"bytes={offset}-", "If-Range": row["etag"]})
         with self.lock:
@@ -432,17 +450,14 @@ class DownloadManager:
             raise ValueError("The GoFile session ended. Start the download again from Chrome.")
         try:
             if response is None:
-                response = open_download(source_url, headers, 15, gofile_token)
+                response = open_download(row["url"], headers, 15, gofile_token)
         except urllib.error.HTTPError as exc:
             if exc.code != 416 or not offset:
                 raise
             exc.close()
-            response = open_download(source_url, HEADERS, 15, gofile_token)
+            response = open_download(row["url"], HEADERS, 15, gofile_token)
         with response:
             url_checked(response.url)
-            if media and (not youtube.media_url(response.url)
-                          or response.headers.get_content_type() not in ("video/mp4", "application/octet-stream")):
-                raise ValueError("YouTube did not return the requested MP4 file.")
             if gofile_token and response.headers.get_content_type() in ("text/html", "application/xhtml+xml"):
                 raise ValueError("The GoFile session expired. Refresh GoFile and try again.")
             if response.status == 206:
@@ -461,9 +476,8 @@ class DownloadManager:
             last_time = time.monotonic()
             last_bytes = offset
             with partial.open("ab" if offset else "wb") as file:
-                self._update(row, mode="YouTube MP4" if media else "Single stream", received=offset, total=total,
-                             etag=tag if not media and tag.startswith('"') else None,
-                             final_url=None if media else response.url, per_adapter="{}")
+                self._update(row, mode="Single stream", received=offset, total=total,
+                             etag=tag if tag.startswith('"') else None, final_url=response.url, per_adapter="{}")
                 while not event.is_set():
                     block = response.read1(128 * 1024)
                     if not block:

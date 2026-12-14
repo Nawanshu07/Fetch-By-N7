@@ -1,3 +1,39 @@
-**/bin/
-**/obj/
-**/__pycache__/
+# .NET and Windows build output
+bin/
+obj/
+/installer/dist/
+/artifacts/
+*.user
+*.suo
+.vs/
+
+# Python and browser development
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+playwright-report/
+test-results/
+
+# Local configuration and download state
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+*.part
+.xdownload-*
+*.pem
+*.pfx
+*.crx
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store

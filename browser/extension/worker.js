@@ -19,8 +19,13 @@ async function send(url, mediaKind, title) {
   }
   let result;
   try {
-    const request = video ?
-      makeEnqueue(video, {kind: "youtube", filename}) : makeEnqueue(url, {mediaKind});
+    let request;
+    if (video) {
+      const {youtubeQuality} = await chrome.storage.local.get({youtubeQuality: "1080"});
+      request = makeEnqueue(video, {kind: "youtube", filename, quality: youtubeQuality ?? "1080"});
+    } else {
+      request = makeEnqueue(url, {mediaKind});
+    }
     await enqueue(chrome, request);
     result = {ok: true};
   } catch (error) {

@@ -1,6 +1,6 @@
 # XDownload Manager progress
 
-**Current phase** — Version 0.5.1 distinguishes YouTube rate limits and access restrictions and pauses new lookups after HTTP 429. The two-internet-link speed comparison is pending.
+**Current phase** — Version 0.6.0 supports selectable YouTube quality and MP4 audio/video joining. The two-internet-link speed comparison is pending.
 
 ## Milestones
 
@@ -80,6 +80,13 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Changed** — Serializes YouTube lookups and backs off for two minutes after an HTTP 429. Separates rate limits, access restrictions, unavailable formats, and connection errors. Failed video jobs provide an **Open on YouTube** action.
 - **Verified** — A previously working public video returned HTTP 429 and an access challenge. The new desktop queue reported the 429 explicitly without saving a file. Five desktop tests and ten browser unit tests passed, including a check that a second queued video does not launch an extractor while YouTube is rate-limiting requests. A Chromium handoff check covered GoFile access and direct-media capture.
 - **Remaining** — YouTube still controls access to an eligible stream. An active YouTube restriction can prevent the file from downloading in XDownload.
+
+### 2026-12-14 — Codex — YouTube quality and repository layout
+
+- **Changed** — Defaulted YouTube downloads to 1080p and added quality controls in the extension popup and desktop Add Download form. Persisted each job's choice and displayed the actual delivered height. Added FFmpeg to the installer for joining video and audio tracks without re-encoding.
+- **Repository** — Centralized generated-file exclusions in the root `.gitignore` and documented the source layout, build requirements, and tests in `CONTRIBUTING.md`.
+- **Verified** — A live YouTube lookup returned separate 1080p video and audio tracks. A controlled media test joined synthetic 1920×1080 video and AAC into a single MP4 and verified both streams with FFmpeg. Desktop queue, extension handoff, automatic GoFile access, and generated-file ignore checks passed.
+- **Remaining** — Actual quality depends on the source formats. A full live 1080p download was not part of verification.
 
 ## Entry template
 

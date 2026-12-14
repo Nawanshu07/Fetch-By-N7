@@ -2,6 +2,7 @@ import {nativeRequest} from "./handoff.js";
 
 const capture = document.querySelector("#capture");
 const media = document.querySelector("#media");
+const quality = document.querySelector("#youtube-quality");
 const status = document.querySelector("#status");
 const indicator = document.querySelector("#indicator");
 const retry = document.querySelector("#retry");
@@ -29,19 +30,23 @@ async function showOutcome() {
   outcome.hidden = !lastOutcome;
 }
 
-const settings = await chrome.storage.local.get({captureEnabled: true, mediaButtons: true});
+const settings = await chrome.storage.local.get({captureEnabled: true, mediaButtons: true, youtubeQuality: "1080"});
 capture.checked = settings.captureEnabled;
 capture.disabled = false;
 media.checked = settings.mediaButtons;
 media.disabled = false;
+quality.value = settings.youtubeQuality;
+quality.disabled = false;
 showOutcome();
 capture.addEventListener("change", () => chrome.storage.local.set({captureEnabled: capture.checked}));
 media.addEventListener("change", () => chrome.storage.local.set({mediaButtons: media.checked}));
+quality.addEventListener("change", () => chrome.storage.local.set({youtubeQuality: quality.value}));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.lastOutcome || changes.lastReason) showOutcome();
   if (changes.captureEnabled) capture.checked = changes.captureEnabled.newValue;
   if (changes.mediaButtons) media.checked = changes.mediaButtons.newValue;
+  if (changes.youtubeQuality) quality.value = changes.youtubeQuality.newValue ?? "1080";
 });
 retry.addEventListener("click", checkConnection);
 checkConnection();

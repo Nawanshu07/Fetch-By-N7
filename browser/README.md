@@ -20,7 +20,9 @@ If the browser retains the download, open the extension popup to see the last ha
 
 Open a YouTube video and click the XDownload button at the top right of the player. You can also right-click the page and select **Download this YouTube video with XDownload**, or right-click a YouTube video link and select **Download with XDownload**. The current video goes into the desktop queue.
 
-XDownload saves the best available combined MP4 with audio and video using the default internet connection. This works with videos that offer a public downloadable MP4. A paused YouTube job starts the file again when resumed. Install the current desktop setup for YouTube support, then reload the extension and refresh any open YouTube tabs.
+Choose **YouTube quality** in the extension popup before clicking the player or right-click command. The default is 1080p. Each resolution acts as a limit, and **Best available** has no limit. XDownload joins compatible separate audio and video tracks into one MP4 when the resolution requires it. The queue shows the resolution YouTube delivered. A paused YouTube job starts the file again when resumed.
+
+Install the current desktop setup for high-quality YouTube support, then reload the extension and refresh open YouTube tabs. For a pasted link, choose the quality in the desktop app's **New download** dialog.
 
 Failed YouTube jobs show whether YouTube rate-limited the request, required access, or omitted a compatible MP4. When YouTube returns HTTP 429, XDownload waits two minutes before sending another video lookup. Use **Open on YouTube** in the job details to see the video's available download options.
 

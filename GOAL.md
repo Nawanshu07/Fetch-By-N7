@@ -27,7 +27,7 @@ The first hardware test should use home Ethernet or Wi-Fi plus USB tethering ove
 - Use the default connection for everyday downloads. Let the user opt into two selected adapters and explicitly allow any connection Windows reports as metered. Show which adapter is active and how much data it used.
 - Support ordinary single-stream downloads, segmented downloads over one adapter, and segmented downloads over two adapters when the origin supports them. Explain when a transfer falls back to a single connection or needs to restart.
 - Capture eligible direct HTTP and HTTPS downloads from Chrome and Edge through a local native messaging host. GoFile uses the current browser session automatically. Additional authenticated sites, schedules, and other platforms remain future work.
-- Show an XDownload button on YouTube players and queue the current public video as an MP4 when YouTube offers a combined video and audio file. A right-click command uses the same queue path.
+- Show an XDownload button on YouTube players and queue an available MP4 for the selected quality. Join separate compatible video and audio tracks when needed. A right-click command uses the same queue path.
 
 ## Desktop interface
 

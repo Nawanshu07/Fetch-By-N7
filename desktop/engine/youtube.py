@@ -1,12 +1,15 @@
-"""Resolve a public YouTube video to a single MP4 containing audio and video."""
+"""Resolve and save eligible YouTube video and audio tracks."""
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +19,8 @@ WATCH_HOSTS = {"www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"}
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 RESOLVE_LOCK = threading.Lock()
 RATE_LIMIT_SECONDS = 120
+DEFAULT_QUALITY = "1080"
+QUALITIES = {"best", "2160", "1440", "1080", "720", "480", "360"}
 resume_after = 0.0
 
 
@@ -23,6 +28,24 @@ class DownloadError(ValueError):
     def __init__(self, stage, message):
         super().__init__(message)
         self.stage = stage
+
+
+@dataclass(frozen=True)
+class Track:
+    url: str
+    headers: dict
+    size: int
+
+
+@dataclass(frozen=True)
+class Video:
+    height: int
+    tracks: tuple[Track, ...]
+    ffmpeg: str | None
+
+    @property
+    def label(self):
+        return f"YouTube {self.height}p" if self.height else "YouTube MP4"
 
 
 def rate_limited():
@@ -40,7 +63,7 @@ def extraction_error(stderr):
                              "YouTube requires access for this video. Open it in YouTube to check the download options.")
     if "requested format is not available" in message or "no video formats" in message:
         return DownloadError("YouTube format unavailable",
-                             "YouTube did not offer a combined MP4 with audio and video for this video.")
+                             "YouTube did not offer MP4 video and audio within the selected quality limit.")
     if any(text in message for text in ("timed out", "unable to download", "temporary failure", "connection reset")):
         return DownloadError("YouTube connection failed",
                              "XDownload could not reach YouTube. Retry after checking your connection.")
@@ -92,7 +115,22 @@ def media_url(url):
             and parsed.path == "/videoplayback")
 
 
-def resolve(url, stop):
+def ffmpeg_path():
+    packaged = ROOT / "runtime/youtube/ffmpeg.exe"
+    cached = Path(os.environ["LOCALAPPDATA"]) / "XDownloadManager/build-cache/ffmpeg-9.1/ffmpeg.exe"
+    return next((str(path) for path in (packaged, cached) if path.is_file()), None) or shutil.which("ffmpeg")
+
+
+def format_selector(quality, has_merger):
+    if quality not in QUALITIES:
+        raise ValueError("Choose a supported YouTube quality.")
+    cap = "" if quality == "best" else f"[height<={quality}]"
+    video = f"[protocol=https][ext=mp4]{cap}"
+    combined = f"b{video}"
+    return f"bv*{video}+ba[protocol=https][ext=m4a]/{combined}" if has_merger else combined
+
+
+def resolve(url, stop, quality=DEFAULT_QUALITY):
     # Resolve one video at a time so concurrent queue entries don't burst the watch endpoint.
     while not stop.is_set():
         if RESOLVE_LOCK.acquire(timeout=0.25):
@@ -101,22 +139,26 @@ def resolve(url, stop):
                     break
                 if time.monotonic() < resume_after:
                     raise rate_limited()
-                return _resolve(url, stop)
+                return _resolve(url, stop, quality)
             finally:
                 RESOLVE_LOCK.release()
     raise DownloadError("YouTube lookup stopped", "YouTube lookup stopped.")
 
 
-def _resolve(url, stop):
+def _resolve(url, stop, quality):
     extractor, runtime = tools()
+    ffmpeg = ffmpeg_path()
     args = [
         str(Path(sys.executable).with_name("python.exe")), "-E", "-s", extractor,
         "--ignore-config", "--no-plugin-dirs", "--no-cache-dir",
         "--no-remote-components", "--no-js-runtimes", "--js-runtimes", runtime,
         "--no-playlist", "--socket-timeout", "10", "--retries", "0", "--extractor-retries", "0",
         "--dump-single-json",
-        "--format", "b[protocol=https][ext=mp4][acodec!=none][vcodec!=none]", "--", url,
+        "--format", format_selector(quality, bool(ffmpeg)),
     ]
+    if ffmpeg:
+        args.extend(("--ffmpeg-location", ffmpeg))
+    args.extend(("--", url))
     deadline = time.monotonic() + 45
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:
@@ -136,9 +178,90 @@ def _resolve(url, stop):
                 defer_requests()
             raise error
     result = json.loads(output)
-    source = result.get("url", "")
-    if result.get("id") != video_id(url) or not media_url(source):
-        raise ValueError("YouTube did not return a valid MP4 URL.")
+    return video_from_metadata(result, video_id(url), ffmpeg)
+
+
+def video_from_metadata(result, identifier, ffmpeg):
+    formats = result.get("requested_formats") or [result]
+    if result.get("id") != identifier or len(formats) not in (1, 2) or (len(formats) == 2 and not ffmpeg):
+        raise ValueError("YouTube did not return the requested video and audio tracks.")
+    if formats[0].get("ext") != "mp4" or (len(formats) == 2 and formats[1].get("ext") != "m4a"):
+        raise ValueError("YouTube did not return MP4-compatible tracks.")
+    if formats[0].get("vcodec") in (None, "none") or formats[-1].get("acodec") in (None, "none"):
+        raise ValueError("YouTube did not return both video and audio.")
     safe_headers = {"User-Agent", "Accept", "Accept-Language"}
-    return source, {key: value for key, value in result.get("http_headers", {}).items()
-                    if key in safe_headers and isinstance(value, str) and value}
+    tracks = []
+    for item in formats:
+        source = item.get("url", "")
+        if not media_url(source):
+            raise ValueError("YouTube did not return a valid media URL.")
+        headers = {key: value for key, value in item.get("http_headers", {}).items()
+                   if key in safe_headers and isinstance(value, str) and value}
+        headers["Accept-Encoding"] = "identity"
+        tracks.append(Track(source, headers, item.get("filesize") or item.get("filesize_approx") or 0))
+    return Video(formats[0].get("height") or 0, tuple(tracks), ffmpeg)
+
+
+def save(video, output, stop, progress):
+    def transfer(track, name, offset):
+        request = urllib.request.Request(track.url, headers=track.headers)
+        with urllib.request.urlopen(request, timeout=15) as response:
+            if (response.status != 200 or not media_url(response.url) or
+                    response.headers.get_content_type() not in
+                    ("video/mp4", "audio/mp4", "audio/m4a", "audio/x-m4a", "application/octet-stream")):
+                raise DownloadError("YouTube invalid response", "YouTube returned an unexpected media response.")
+            expected = int(response.headers.get("Content-Length", 0))
+            remaining = sum(item.size for item in video.tracks[1:]) if not offset else 0
+            total = offset + expected + remaining if expected and (offset or len(video.tracks) == 1 or remaining) else 0
+            received = 0
+            with name.open("wb") as file:
+                while True:
+                    if stop.is_set():
+                        raise DownloadError("YouTube download stopped", "YouTube download stopped.")
+                    block = response.read1(256 * 1024)
+                    if not block:
+                        break
+                    file.write(block)
+                    received += len(block)
+                    progress(video.label, offset + received, total)
+                if not received or (expected and received != expected):
+                    raise ConnectionError("Incomplete YouTube response.")
+                file.flush()
+                os.fsync(file.fileno())
+            return received
+
+    if len(video.tracks) == 1:
+        transfer(video.tracks[0], output, 0)
+        return
+
+    with tempfile.TemporaryDirectory(prefix=".xdownload-media-", dir=output.parent) as directory:
+        stage = Path(directory)
+        picture = stage / "video.mp4"
+        sound = stage / "audio.m4a"
+        combined = stage / "combined.mp4"
+        video_size = transfer(video.tracks[0], picture, 0)
+        size = video_size + transfer(video.tracks[1], sound, video_size)
+        progress(video.label + " · joining audio", size, size)
+        mux(video.ffmpeg, picture, sound, combined, stop)
+        with combined.open("r+b") as file:
+            os.fsync(file.fileno())
+        os.replace(combined, output)
+
+
+def mux(ffmpeg, video, audio, output, stop):
+    args = [ffmpeg, "-nostdin", "-v", "error", "-i", str(video), "-i", str(audio),
+            "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-f", "mp4", str(output)]
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:
+        while True:
+            if stop.is_set():
+                proc.kill()
+                proc.communicate()
+                raise DownloadError("YouTube download stopped", "YouTube download stopped.")
+            try:
+                proc.communicate(timeout=0.25)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        if proc.returncode or not output.is_file() or not output.stat().st_size:
+            raise DownloadError("YouTube merge failed", "XDownload could not join the YouTube audio and video.")

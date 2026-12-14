@@ -541,8 +541,25 @@ async function refresh() {
     $("service-status").textContent = "Reconnecting";
   }
 }
+function syncQualityField() {
+  let youtubeLink = false;
+  try {
+    const url = new URL($("url").value);
+    const videoPath = url.pathname === "/watch" ? url.searchParams.has("v") :
+      /^\/(shorts|live|embed)\/[^/]+\/?$/.test(url.pathname);
+    youtubeLink = url.protocol === "https:" && (url.hostname === "youtu.be" ||
+      (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname) && videoPath));
+  } catch {
+    // An empty or incomplete link doesn't need a quality control.
+  }
+  $("youtube-quality-field").hidden = !youtubeLink;
+  $("connection-field").hidden = youtubeLink;
+  return youtubeLink;
+}
+$("url").addEventListener("input", syncQualityField);
 function addDialog() {
   $("add-form").reset();
+  syncQualityField();
   $("form-error").textContent = "";
   $("destination").placeholder = state.downloadFolder || "Downloads";
   $("adapter-options").replaceChildren(
@@ -562,7 +579,8 @@ function addDialog() {
 }
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const adapters = [...$("adapter-options").querySelectorAll(":checked")].map(
+  const youtubeLink = syncQualityField();
+  const adapters = youtubeLink ? [] : [...$("adapter-options").querySelectorAll(":checked")].map(
     (x) => x.value,
   );
   if (adapters.length > 2) {
@@ -576,6 +594,7 @@ $("add-form").onsubmit = async (event) => {
       filename: $("filename").value.trim() || null,
       destination: $("destination").value.trim() || null,
       adapters,
+      quality: youtubeLink ? $("youtube-quality").value : null,
     });
     $("add-dialog").close();
     $("search").value = "";
@@ -651,6 +670,7 @@ $("paste-link").onclick = async () => {
   try {
     const url = (await navigator.clipboard.readText()).trim();
     $("url").value = url;
+    syncQualityField();
     $("url").focus();
   } catch {
     $("form-error").textContent = "Use Ctrl+V to paste the link.";

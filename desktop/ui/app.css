@@ -759,7 +759,7 @@ dialog h2 {
   margin: 17px 0;
   font-weight: 600;
 }
-.field input {
+.field input, .field select {
   border: 1px solid var(--line);
   padding: 11px;
   border-radius: 8px;

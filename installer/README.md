@@ -16,7 +16,7 @@ On a Windows x64 build machine, install the .NET 10 SDK and Inno Setup 6. Window
 
 The build downloads the official Python 3.14.11 Windows x64 embeddable package and checks its SHA-256 against the published release checksum. It retains a verified archive in the user's build cache. The transfer engine is published for `win-x64`. [Python release files](https://www.python.org/downloads/release/python-31411/)
 
-The setup also bundles the pinned yt-dlp zip application and QuickJS executable for YouTube downloads. The build verifies both release hashes and bundles their notices. [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) · [QuickJS release](https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0)
+The setup also bundles yt-dlp, QuickJS, and FFmpeg for YouTube downloads. FFmpeg joins separate audio and video tracks without re-encoding. The build verifies the release hashes and bundles the programs' notices. [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) · [QuickJS release](https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0) · [FFmpeg Windows build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) · [FFmpeg source](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)
 
 The optional switches `-Compiler` and `-Dotnet` select particular build tool executables. Output is written to `installer\dist\XDownload-Setup-x64.exe`.
 
