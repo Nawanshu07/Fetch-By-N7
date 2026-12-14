@@ -22,6 +22,8 @@ Open a YouTube video and click the XDownload button at the top right of the play
 
 XDownload saves the best available combined MP4 with audio and video using the default internet connection. This works with videos that offer a public downloadable MP4. A paused YouTube job starts the file again when resumed. Install the current desktop setup for YouTube support, then reload the extension and refresh any open YouTube tabs.
 
+Failed YouTube jobs show whether YouTube rate-limited the request, required access, or omitted a compatible MP4. When YouTube returns HTTP 429, XDownload waits two minutes before sending another video lookup. Use **Open on YouTube** in the job details to see the video's available download options.
+
 ## GoFile downloads
 
 Click **Download** on GoFile with automatic capture enabled. XDownload uses the browser's active GoFile session for eligible files. Browser updates or fresh installs may ask for GoFile site access when the extension is loaded. An existing Chrome transfer continues separately.

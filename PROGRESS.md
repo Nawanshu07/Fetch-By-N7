@@ -1,6 +1,6 @@
 # XDownload Manager progress
 
-**Current phase** — Version 0.5.0 adds YouTube player and right-click downloads to the Windows x64 setup and browser extension. The two-internet-link speed comparison is pending.
+**Current phase** — Version 0.5.1 distinguishes YouTube rate limits and access restrictions and pauses new lookups after HTTP 429. The two-internet-link speed comparison is pending.
 
 ## Milestones
 
@@ -74,6 +74,12 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Verified** — In an isolated Chrome session, clicking the button on the live Blender Foundation YouTube watch page saved a complete MP4 in the desktop queue. Repeated the transfer using the bundled QuickJS path from a player fixture and checked in-page navigation. The mocked context-menu test verified a YouTube-specific job with the expected video and title. Ten extension and four desktop unit tests passed.
 - **Setup** — Rebuilt 0.5.0. A clean-install execution check was blocked by the command policy. Verified the staged embeddable Python can run the same yt-dlp artifact and that the pinned QuickJS binary launches.
 - **Remaining** — Reload the updated extension in the regular Chrome profile. Combined MP4 availability varies by video, and resuming a YouTube job starts that file transfer again.
+
+### 2026-12-14 — Codex — Diagnose YouTube download failures
+
+- **Changed** — Serializes YouTube lookups and backs off for two minutes after an HTTP 429. Separates rate limits, access restrictions, unavailable formats, and connection errors. Failed video jobs provide an **Open on YouTube** action.
+- **Verified** — A previously working public video returned HTTP 429 and an access challenge. The new desktop queue reported the 429 explicitly without saving a file. Five desktop tests and ten browser unit tests passed, including a check that a second queued video does not launch an extractor while YouTube is rate-limiting requests. A Chromium handoff check covered GoFile access and direct-media capture.
+- **Remaining** — YouTube still controls access to an eligible stream. An active YouTube restriction can prevent the file from downloading in XDownload.
 
 ## Entry template
 

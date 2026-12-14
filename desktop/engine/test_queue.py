@@ -8,6 +8,7 @@ import time
 import unittest
 import urllib.request
 import uuid
+import youtube
 from io import BytesIO
 from email.message import Message
 from pathlib import Path
@@ -89,6 +90,24 @@ class QueueTest(unittest.TestCase):
         result = self.wait(job, lambda row: row["status"] == "completed")
         self.assertEqual(Path(result["path"]).read_bytes(), DATA)
         self.assertTrue(any(r and tag == TAG for _, r, tag in self.server.requests))
+
+    def test_youtube_rate_limit_stops_additional_lookups(self):
+        url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        process = Mock(returncode=1)
+        process.__enter__ = Mock(return_value=process)
+        process.__exit__ = Mock(return_value=False)
+        process.communicate.return_value = (
+            b"", b"WARNING: HTTP Error 429: Too Many Requests\nERROR: Sign in to confirm you're not a bot."
+        )
+        with (patch.object(youtube, "resume_after", 0), patch.object(youtube, "tools", return_value=("fixture", "runtime")),
+              patch.object(youtube.subprocess, "Popen", return_value=process) as launch):
+            for name in ("Example one", "Example two"):
+                job = self.manager.add(url, name)
+                result = self.wait(job, lambda row: row["status"] == "failed")
+                self.assertEqual(result["mode"], "YouTube rate limit")
+                self.assertIn("HTTP 429", result["error"])
+                self.assertFalse(Path(result["path"]).exists())
+            self.assertEqual(launch.call_count, 1)
 
     def test_browser_accepts_once_and_rejects_login(self):
         request = {"url": self.origin + "/plain", "requestId": str(uuid.uuid4()),

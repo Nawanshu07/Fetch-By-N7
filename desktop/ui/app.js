@@ -154,10 +154,16 @@ function eta(job) {
 }
 function statusBadge(job) {
   const mark = elem("span", "status " + job.status);
+  const cause = job.status === "failed" && job.source === "YouTube" ? {
+    "YouTube rate limit": "Rate limited",
+    "YouTube access required": "Access required",
+    "YouTube format unavailable": "Format unavailable",
+  }[job.mode] : null;
   mark.append(
     elem("span", "status-dot"),
-    elem("span", "", statusNames[job.status] || job.status),
+    elem("span", "", cause || statusNames[job.status] || job.status),
   );
+  if (cause) mark.title = job.error;
   return mark;
 }
 function fileAppearance(name) {
@@ -431,6 +437,14 @@ function renderDetail() {
   }
   if (job.error) rows.push(["Message", job.error]);
   const actions = elem("div", "detail-actions");
+  if (job.source === "YouTube" && job.status === "failed" &&
+      /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(job.url)) {
+    const link = elem("a", "secondary", "Open on YouTube");
+    link.href = job.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    actions.append(link);
+  }
   const commands = {
     queued: ["pause", "cancel"],
     downloading: ["pause", "cancel"],

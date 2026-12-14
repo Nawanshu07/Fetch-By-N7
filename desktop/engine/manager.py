@@ -377,7 +377,8 @@ class DownloadManager:
             except Exception as exc:
                 with self.lock:
                     if not event.is_set():
-                        self._update(row, status="failed", error=str(exc) or "Transfer interrupted.", speed=0)
+                        extra = {"mode": exc.stage} if isinstance(exc, youtube.DownloadError) else {}
+                        self._update(row, status="failed", error=str(exc) or "Transfer interrupted.", speed=0, **extra)
             finally:
                 with self.lock:
                     self.active.pop(row["id"], None)
@@ -404,7 +405,13 @@ class DownloadManager:
                 self._stream(row, event, media)
                 return
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-                retryable = not isinstance(error, urllib.error.HTTPError) or error.code in (403, 408, 500, 502, 503, 504)
+                if isinstance(error, urllib.error.HTTPError) and error.code == 429:
+                    youtube.defer_requests()
+                    raise youtube.rate_limited() from error
+                if isinstance(error, urllib.error.HTTPError) and error.code in (401, 403):
+                    raise youtube.DownloadError("YouTube access required",
+                                                "YouTube refused this stream. Open it in YouTube to check the download options.") from error
+                retryable = not isinstance(error, urllib.error.HTTPError) or error.code in (408, 500, 502, 503, 504)
                 if attempt or not retryable:
                     raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
 
