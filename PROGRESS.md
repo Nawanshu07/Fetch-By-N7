@@ -1,6 +1,6 @@
 # XDownload Manager progress
 
-**Current phase** — The Windows x64 setup, redesigned desktop queue, and automatic GoFile handoff are in version 0.4.1. The two-internet-link speed comparison is pending.
+**Current phase** — Version 0.5.0 adds YouTube player and right-click downloads to the Windows x64 setup and browser extension. The two-internet-link speed comparison is pending.
 
 ## Milestones
 
@@ -67,6 +67,13 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Changed** — Reply to Chrome's filename request while the download ID is still active, then cancel and erase Chrome's copy after desktop acceptance. Skip the filename reply if Chrome has already removed the item. Bumped the extension and installer to 0.4.1.
 - **Verified** — Eight extension unit tests passed, including the filename/cancel/erase order and the missing-ID case. The isolated Chrome for Testing 158 run captured regular and instant files once, showed an empty extension error log, and passed media and fallback checks. A fresh isolated setup contained the exact patched extension files and uninstalled successfully.
 - **Remaining** — Reload 0.4.1 in the regular browser profile. Chrome's existing error entry records the prior run.
+
+### 2026-12-14 — Codex — YouTube player and right-click downloads
+
+- **Changed** — Added an XDownload button for YouTube Watch and Shorts players and a dedicated YouTube page context command. Both send the current video to the desktop queue. The engine resolves eligible public videos to a combined MP4 and downloads the media through the existing transfer worker. Updated the setup to bundle yt-dlp and QuickJS with verified release hashes.
+- **Verified** — In an isolated Chrome session, clicking the button on the live Blender Foundation YouTube watch page saved a complete MP4 in the desktop queue. Repeated the transfer using the bundled QuickJS path from a player fixture and checked in-page navigation. The mocked context-menu test verified a YouTube-specific job with the expected video and title. Ten extension and four desktop unit tests passed.
+- **Setup** — Rebuilt 0.5.0. A clean-install execution check was blocked by the command policy. Verified the staged embeddable Python can run the same yt-dlp artifact and that the pinned QuickJS binary launches.
+- **Remaining** — Reload the updated extension in the regular Chrome profile. Combined MP4 availability varies by video, and resuming a YouTube job starts that file transfer again.
 
 ## Entry template
 

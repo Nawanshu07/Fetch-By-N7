@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
+import youtube
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -182,6 +183,10 @@ class DownloadManager:
             if expires is not None and time.time() * 1000 >= expires:
                 raise ValueError("The browser handoff expired.")
         check_deadline()
+        if payload.get("kind") == "youtube":
+            if not youtube.video_id(url):
+                raise ValueError("Select a YouTube video to download.")
+            return self.add(url, payload.get("filename"), request_id=key)
         # The verified response itself is consumed by the download worker. Opening a
         # separate probe can spend a one-time URL or start two identical transfers.
         gofile_token = payload.get("gofileToken")
@@ -231,7 +236,16 @@ class DownloadManager:
                 or not all(isinstance(a, str) and a and len(a) <= 256 for a in adapters)
                 or len(set(adapters)) != len(adapters)):
             raise ValueError("Choose up to two different adapters.")
-        name = safe_name(filename or urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]))
+        video = youtube.video_id(url) if source == "Desktop" else None
+        if video:
+            if adapters:
+                raise ValueError("YouTube downloads use the default connection.")
+            youtube.tools()
+            source = "YouTube"
+            url = youtube.watch_url(video)
+            name = safe_name(re.sub(r"\.mp4$", "", filename or f"YouTube-{video}", flags=re.I))[:176] + ".mp4"
+        else:
+            name = safe_name(filename or urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]))
         folder = Path(destination or self.folder).expanduser()
         if not folder.is_absolute() or not folder.is_dir():
             raise ValueError("Choose an existing destination folder.")
@@ -339,7 +353,9 @@ class DownloadManager:
                 self.wake.clear()
                 continue
             try:
-                if json.loads(row["adapters"]):
+                if row["source"] == "YouTube":
+                    self._youtube(row, event)
+                elif json.loads(row["adapters"]):
                     self._segmented(row, event)
                 else:
                     self._stream(row, event)
@@ -376,10 +392,30 @@ class DownloadManager:
             db.execute("UPDATE jobs SET " + ",".join(f"{k}=?" for k in fields) + " WHERE id=?",
                        (*fields.values(), row["id"]))
 
-    def _stream(self, row, event):
+    def _youtube(self, row, event):
+        for attempt in range(2):
+            if event.is_set():
+                raise Stopped()
+            self._update(row, mode="Finding YouTube MP4", speed=0)
+            media = youtube.resolve(row["url"], event)
+            if event.is_set():
+                raise Stopped()
+            try:
+                self._stream(row, event, media)
+                return
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+                retryable = not isinstance(error, urllib.error.HTTPError) or error.code in (403, 408, 500, 502, 503, 504)
+                if attempt or not retryable:
+                    raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
+
+    def _stream(self, row, event, media=None):
         partial = self.part(row)
-        offset = partial.stat().st_size if partial.is_file() and row["etag"] else 0
+        offset = partial.stat().st_size if media is None and partial.is_file() and row["etag"] else 0
         headers = dict(HEADERS)
+        source_url = row["url"]
+        if media:
+            source_url, media_headers = media
+            headers.update(media_headers)
         if offset:
             headers.update({"Range": f"bytes={offset}-", "If-Range": row["etag"]})
         with self.lock:
@@ -389,14 +425,17 @@ class DownloadManager:
             raise ValueError("The GoFile session ended. Start the download again from Chrome.")
         try:
             if response is None:
-                response = open_download(row["url"], headers, 15, gofile_token)
+                response = open_download(source_url, headers, 15, gofile_token)
         except urllib.error.HTTPError as exc:
             if exc.code != 416 or not offset:
                 raise
             exc.close()
-            response = open_download(row["url"], HEADERS, 15, gofile_token)
+            response = open_download(source_url, HEADERS, 15, gofile_token)
         with response:
             url_checked(response.url)
+            if media and (not youtube.media_url(response.url)
+                          or response.headers.get_content_type() not in ("video/mp4", "application/octet-stream")):
+                raise ValueError("YouTube did not return the requested MP4 file.")
             if gofile_token and response.headers.get_content_type() in ("text/html", "application/xhtml+xml"):
                 raise ValueError("The GoFile session expired. Refresh GoFile and try again.")
             if response.status == 206:
@@ -415,8 +454,9 @@ class DownloadManager:
             last_time = time.monotonic()
             last_bytes = offset
             with partial.open("ab" if offset else "wb") as file:
-                self._update(row, mode="Single stream", received=offset, total=total,
-                             etag=tag if tag.startswith('"') else None, final_url=response.url, per_adapter="{}")
+                self._update(row, mode="YouTube MP4" if media else "Single stream", received=offset, total=total,
+                             etag=tag if not media and tag.startswith('"') else None,
+                             final_url=None if media else response.url, per_adapter="{}")
                 while not event.is_set():
                     block = response.read1(128 * 1024)
                     if not block:

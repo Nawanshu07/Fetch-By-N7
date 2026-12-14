@@ -241,13 +241,65 @@ async function main() {
     assert.equal((await getState()).jobs.length, 4);
     console.log('PASS direct video player button sends matching bytes');
 
+    let countBeforeFallback = 4;
+    const youtubeUrl = process.env.XDOWNLOAD_TEST_YOUTUBE;
+    if (youtubeUrl) {
+      const youtube = await browser.context.newPage();
+      if (process.env.XDOWNLOAD_TEST_YOUTUBE_FIXTURE === '1') {
+        await youtube.route(youtubeUrl, route => route.fulfill({
+          contentType: 'text/html',
+          body: '<title>YouTube handoff fixture - YouTube</title>' +
+            '<div id="movie_player" style="width:640px;height:360px">' +
+            '<video style="width:100%;height:100%;background:#151524" controls></video></div>',
+        }));
+      }
+      await youtube.goto(youtubeUrl, {waitUntil: 'domcontentloaded'});
+      const consent = youtube.getByRole('button', {name: 'Reject all', exact: true}).first();
+      if (await consent.isVisible()) await consent.click();
+      await youtube.getByRole('button', {name: 'Download with XDownload', exact: true}).first().click({timeout: 20000});
+      const job = await until('YouTube MP4 to complete', async () => {
+        const result = (await getState()).jobs.find(entry => entry.source === 'YouTube');
+        if (result?.status === 'failed') throw new Error(result.error);
+        return result?.status === 'completed' && result;
+      }, 90000);
+      assert.ok(job.name.endsWith('.mp4'));
+      assert.ok(job.received > 16384);
+      const file = await fs.open(job.path, 'r');
+      const header = Buffer.alloc(12);
+      try { await file.read(header); } finally { await file.close(); }
+      assert.equal(header.toString('ascii', 4, 8), 'ftyp');
+      assert.equal((await getState()).jobs.length, ++countBeforeFallback);
+      console.log('PASS YouTube player button saved a real MP4 in the desktop queue');
+      await youtube.route(youtubeUrl, route => route.fulfill({
+        contentType: 'text/html',
+        body: '<title>YouTube navigation fixture</title><div id="movie_player">' +
+          '<video width="420" height="240" controls></video></div>',
+      }));
+      await youtube.goto(youtubeUrl);
+      const control = youtube.getByRole('button', {name: 'Download with XDownload', exact: true});
+      await control.waitFor();
+      await youtube.evaluate(() => {
+        history.pushState(null, '', '/');
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+      });
+      await control.waitFor({state: 'hidden'});
+      const id = new URL(youtubeUrl).searchParams.get('v');
+      await youtube.evaluate(video => {
+        history.pushState(null, '', '/shorts/' + video);
+        document.dispatchEvent(new Event('yt-navigate-finish'));
+      }, id);
+      await control.waitFor();
+      console.log('PASS YouTube button follows in-page navigation');
+      await youtube.close();
+    }
+
     const popup = await browser.context.newPage();
     await popup.goto(new URL('popup.html', browser.worker.url()).href);
     await popup.getByRole('switch', { name: /Capture downloads/i }).uncheck();
     await browser.page.getByRole('link', { name: 'fallback', exact: true }).click();
     await until('Chromium to save the attachment with capture turned off',
       () => matchingFile(browser.downloads, digest(payload)));
-    assert.equal((await getState()).jobs.length, 4);
+    assert.equal((await getState()).jobs.length, countBeforeFallback);
     console.log('PASS popup capture switch leaves downloads with the browser');
     await browser.context.close();
     browser = undefined;

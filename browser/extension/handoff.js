@@ -14,6 +14,21 @@ export function directUrl(value) {
   }
 }
 
+export function youtubeVideo(value) {
+  const clean = directUrl(value);
+  if (!clean) return null;
+  const url = new URL(clean);
+  if (url.protocol !== "https:" || url.port) return null;
+  let id;
+  if (url.hostname === "youtu.be") {
+    id = url.pathname.replace(/^\/|\/$/g, "");
+  } else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname)) {
+    id = url.pathname === "/watch" ? url.searchParams.get("v") :
+      url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)\/?$/)?.[1];
+  }
+  return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? "https://www.youtube.com/watch?v=" + id : null;
+}
+
 export function isGofileDownload(value) {
   const url = new URL(value);
   return url.protocol === "https:" && !url.port && !url.username && !url.password &&
@@ -84,6 +99,7 @@ export function describeFailure(error) {
     return "The site only provided this file to the browser session.";
   }
   if (/standalone audio or video/i.test(message)) return message;
+  if (/^(YouTube support needs|Select a YouTube video)/.test(message)) return message;
   return "XDownload could not start this file. Try opening the desktop app.";
 }
 

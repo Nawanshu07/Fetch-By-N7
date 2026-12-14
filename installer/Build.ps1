@@ -18,8 +18,18 @@ $stage = Join-Path $env:TEMP ('XDownload-setup-' + [guid]::NewGuid().ToString('N
 $cache = Join-Path $env:LOCALAPPDATA 'XDownloadManager\build-cache'
 $pythonZip = Join-Path $cache 'python-3.14.11-embed-amd64.zip'
 $pythonHash = '52B9775FE08EB7344068FB2EA161482CD78FDCCBBE921603271CD60AAAEC5964'
+$youtubeCache = Join-Path $cache 'youtube-2026.12.12'
 $outputDir = Join-Path $PSScriptRoot 'dist'
-New-Item -ItemType Directory -Force -Path $stage,$cache,$outputDir | Out-Null
+New-Item -ItemType Directory -Force -Path $stage,$cache,$outputDir,$youtubeCache | Out-Null
+
+function Get-ReleaseFile($Url, $Path, $Sha256) {
+    if (!(Test-Path -LiteralPath $Path) -or ($Sha256 -and (Get-FileHash -LiteralPath $Path).Hash -ne $Sha256)) {
+        & curl.exe -fLsS --retry 2 --max-time 120 $Url -o $Path
+        if ($LASTEXITCODE -ne 0) { throw "Could not download $Url" }
+    }
+    if ($Sha256 -and (Get-FileHash -LiteralPath $Path).Hash -ne $Sha256) { throw "Checksum mismatch for $Path" }
+}
+
 try {
     if (!(Test-Path -LiteralPath $pythonZip) -or (Get-FileHash $pythonZip).Hash -ne $pythonHash) {
         Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip' -OutFile $pythonZip
@@ -34,13 +44,23 @@ try {
     $hostDir = Join-Path $engineDir 'native\bin\Release'
     $browserDir = Join-Path $stage 'browser'
     $transfer = Join-Path $stage 'runtime\transfer'
-    New-Item -ItemType Directory -Path $hostDir,$browserDir,$transfer -Force | Out-Null
+    $youtubeDir = Join-Path $stage 'runtime\youtube'
+    New-Item -ItemType Directory -Path $hostDir,$browserDir,$transfer,$youtubeDir -Force | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo 'desktop\engine') -File -Filter '*.py' |
         Where-Object { $_.Name -notlike 'test_*.py' } | Copy-Item -Destination $engineDir
     Copy-Item -LiteralPath (Join-Path $repo 'desktop\ui') -Recurse -Destination (Join-Path $stage 'desktop')
     Copy-Item -LiteralPath (Join-Path $repo 'browser\extension') -Recurse -Destination $browserDir
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'com.xdownload.manager.json') -Destination $stage
     [IO.File]::WriteAllText((Join-Path $hostDir 'python-path.txt'), '..\..\..\..\..\runtime\python\python.exe', $utf8)
+
+    Get-ReleaseFile 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp' (Join-Path $youtubeCache 'yt-dlp.pyz') '64DC23FCD1838B1C085D20B4E60C63ADD7D8847F93348F58F28DC91DDF9A07CF'
+    Get-ReleaseFile 'https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-windows-x86_64.exe' (Join-Path $youtubeCache 'qjs.exe') 'FF03398D74EA6E6BD3A8E58058F7003225ABCAC229D7D57775B7AAAE812A49C7'
+    Get-ReleaseFile 'https://raw.githubusercontent.com/quickjs-ng/quickjs/v0.18.0/LICENSE' (Join-Path $youtubeCache 'QuickJS-LICENSE.txt')
+    Get-ReleaseFile 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/LICENSE' (Join-Path $youtubeCache 'yt-dlp-LICENSE.txt')
+    Get-ReleaseFile 'https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.12.12/THIRD_PARTY_LICENSES.txt' (Join-Path $youtubeCache 'yt-dlp-THIRD-PARTY.txt')
+    foreach ($file in 'yt-dlp.pyz','qjs.exe','QuickJS-LICENSE.txt','yt-dlp-LICENSE.txt','yt-dlp-THIRD-PARTY.txt') {
+        Copy-Item -LiteralPath (Join-Path $youtubeCache $file) -Destination $youtubeDir
+    }
 
     $icon = Join-Path $repo 'desktop\ui\assets\app-icon.ico'
     & $csc /nologo /target:winexe /platform:x64 "/win32icon:$icon" /reference:System.Windows.Forms.dll "/out:$stage\XDownload Manager.exe" (Join-Path $PSScriptRoot 'Launcher.cs')

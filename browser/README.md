@@ -16,12 +16,18 @@ If XDownload is already loaded, click its **Reload** button on the extensions pa
 
 If the browser retains the download, open the extension popup to see the last handoff reason. A small amount of data can arrive in the browser while the app accepts the job.
 
+## Download from YouTube
+
+Open a YouTube video and click the XDownload button at the top right of the player. You can also right-click the page and select **Download this YouTube video with XDownload**, or right-click a YouTube video link and select **Download with XDownload**. The current video goes into the desktop queue.
+
+XDownload saves the best available combined MP4 with audio and video using the default internet connection. This works with videos that offer a public downloadable MP4. A paused YouTube job starts the file again when resumed. Install the current desktop setup for YouTube support, then reload the extension and refresh any open YouTube tabs.
+
 ## GoFile downloads
 
 Click **Download** on GoFile with automatic capture enabled. XDownload uses the browser's active GoFile session for eligible files. Browser updates or fresh installs may ask for GoFile site access when the extension is loaded. An existing Chrome transfer continues separately.
 
 The extension reads the account cookie applicable to the requested GoFile storage URL. The desktop keeps it in memory for the job and strips it from redirects. The queue stores file information without the cookie. After the desktop service restarts, start a session-protected GoFile download again from the browser.
 
-Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. Other signed-in or form-based downloads may require the original browser session. Player buttons work with standalone media files. Adaptive playlists, encrypted streams, and blob-based players are outside the current capture scope. The extension checks media elements for their source URL and sends it to the desktop only when you click.
+Blob URLs, private browsing downloads, and downloads flagged by the browser stay in the browser. Other signed-in or form-based downloads may require the original browser session. Outside YouTube, player buttons send standalone media files. The extension sends a media URL to the desktop only when you click.
 
 The setup registers a native host for the current Windows user in Chrome and Edge. Moving the project or host executable requires rerunning the registration command. To remove the integration, remove the extension in the browser's extensions page.

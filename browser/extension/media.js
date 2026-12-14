@@ -22,7 +22,17 @@
   let enabled = false;
   let frame = 0;
 
+  function youtubePage(media) {
+    if (self !== top || !["www.youtube.com", "youtube.com", "m.youtube.com"].includes(location.hostname)) return null;
+    if (!media.closest("#movie_player, ytd-reel-video-renderer[is-active], ytm-player")) return null;
+    if (location.pathname === "/watch" && new URL(location.href).searchParams.has("v")) return location.href;
+    if (/^\/(shorts|live)\/[^/]+\/?$/.test(location.pathname)) return location.href;
+    return null;
+  }
+
   function source(media) {
+    const page = youtubePage(media);
+    if (page) return page;
     if (media.srcObject || media.mediaKeys || encrypted.has(media)) return null;
     const candidate = media.currentSrc || media.src || Array.from(media.querySelectorAll("source"))
       .find(node => !node.type || media.canPlayType(node.type))?.src;
@@ -91,6 +101,7 @@
       try {
         const response = await chrome.runtime.sendMessage({
           action: "enqueue-media", mediaKind: media.localName, url,
+          title: youtubePage(media) ? document.title : undefined,
         });
         label.textContent = response?.ok ? "Added to XDownload" : "Couldn’t send file";
         button.title = response?.error || "";
@@ -121,6 +132,8 @@
   observer.observe(document.documentElement, {childList:true, subtree:true, attributes:true, attributeFilter:["src"]});
   addEventListener("scroll", schedule, {passive:true, capture:true});
   addEventListener("resize", schedule, {passive:true});
+  addEventListener("popstate", schedule);
+  document.addEventListener("yt-navigate-finish", schedule);
   chrome.storage.local.get({mediaButtons:true}).then(settings => {enabled = settings.mediaButtons; schedule();});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.mediaButtons) {
