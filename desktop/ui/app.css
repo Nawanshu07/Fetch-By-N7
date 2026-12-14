@@ -725,15 +725,30 @@ dialog p {
   margin-bottom: 14px;
 }
 .setup li {
-  padding: 10px 0;
-}
-.setup span,
-.setup button {
-  display: block;
-  margin: 6px 0;
+  padding: 12px 0;
 }
 .setup {
   padding-left: 20px;
+}
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+.setup-actions input {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px 10px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.extra-page .setup-update {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--soft);
 }
 dialog {
   border: 1px solid var(--line);

@@ -88,6 +88,12 @@ Add an entry when you finish a work session or hand off in-progress work. Keep e
 - **Verified** — A live YouTube lookup returned separate 1080p video and audio tracks. A controlled media test joined synthetic 1920×1080 video and AAC into a single MP4 and verified both streams with FFmpeg. Desktop queue, extension handoff, automatic GoFile access, and generated-file ignore checks passed.
 - **Remaining** — Actual quality depends on the source formats. A full live 1080p download was not part of verification.
 
+### 2026-12-14 — Codex — Guided Windows setup and Markdown ignore rule
+
+- **Changed** — Added `*.md` to `.gitignore` for new local Markdown files and retained the tracked project docs. Updated `installer/XDownload.iss` and `installer/Launcher.cs` so setup 0.6.1 opens the browser guide when capture is selected. Added the guide, browser launch actions, and installed extension path in `desktop/engine/app.py` and `desktop/ui/`. Updated `README.md`, `browser/README.md`, and `installer/README.md` with the installed and source setup instructions.
+- **Verified** — Built setup 0.6.1, installed it in an isolated directory, launched the packaged service, checked the extension path, and uninstalled it. Chromium verified the guide, folder-path copy, manual fallback, and browser launch request. The browser handoff harness verified automatic GoFile session access, capture without duplicates, media buttons, and browser fallback. All 17 queue, extension, and quality unit tests passed. Git ignored new Markdown at the root and in a nested directory.
+- **Remaining** — The isolated installer test skipped per-user browser registration and shortcuts. Chrome and Edge users load the extension once per profile. The Windows installer is unsigned.
+
 ## Entry template
 
 ```markdown

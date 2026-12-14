@@ -1,8 +1,12 @@
 # Windows x64 installer
 
-Run `installer\dist\XDownload-Setup-x64.exe`. Setup installs for the current user, adds a Start menu shortcut, and can register the native messaging host for Chrome and Edge. The desktop shortcut is optional. The package includes Python and the self-contained .NET transfer engine.
+Run `XDownload-Setup-x64.exe`. Setup installs for the current user, adds a Start menu shortcut, and includes the runtimes for downloads. The desktop shortcut is optional.
 
-For browser capture, enable developer mode in Chrome or Edge and load the `browser\extension` folder inside the installed application directory. The desktop app's browser settings can open this folder. Each browser profile loads the extension once. If you already use the extension from this source folder, reload it to pick up the update. GoFile capture is automatic once the updated extension is enabled.
+1. Keep **Enable downloads from Chrome and Edge** selected if you want automatic browser capture. Setup registers the browser connection and opens the browser setup guide when you click **Finish**.
+2. In the guide, open Extensions for your browser. Turn on **Developer mode**, choose **Load unpacked**, and paste the folder path from XDownload into the folder picker. Repeat for each browser profile you use.
+3. Open the XDownload toolbar popup and check that it shows **Desktop connection ready**. Supported downloads, including GoFile downloads from the active browser session, go to XDownload automatically.
+
+Find the guide again under **Set up browser capture** in the Start menu or **Browser extension** in the app. If the installed extension is already loaded, click its reload button on the browser's Extensions page after an update.
 
 Use **Installed apps → XDownload Manager → Uninstall** to remove the program. Completed downloads and the per-user queue under `%LOCALAPPDATA%\XDownloadManager\data` stay on disk. Setup uses the bundled Windows application icon and produces an unsigned executable.
 

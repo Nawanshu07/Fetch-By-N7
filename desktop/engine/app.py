@@ -20,6 +20,10 @@ PORT = int(os.environ.get("XDOWNLOAD_PORT", 49371))
 ORIGIN = f"http://127.0.0.1:{PORT}"
 UI = ROOT / "desktop/ui"
 EXTENSION = ROOT / "browser/extension"
+BROWSERS = {
+    "edge": "Microsoft/Edge/Application/msedge.exe",
+    "chrome": "Google/Chrome/Application/chrome.exe",
+}
 
 
 def api(path, payload=None, timeout=4):
@@ -51,24 +55,33 @@ def ensure_service():
     raise RuntimeError("The XDownload desktop service did not start.")
 
 
-def show_window():
+def browser_executable(browser):
+    location = BROWSERS.get(browser)
+    if location:
+        for key in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+            if directory := os.environ.get(key):
+                path = Path(directory) / location
+                if path.is_file():
+                    return path
+    return None
+
+
+def launch_browser(executable, *arguments):
+    subprocess.Popen([str(executable), *arguments], creationflags=QUIET, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def show_window(browser_setup=False):
     if os.environ.get("XDOWNLOAD_NO_WINDOW") == "1":
         return
-    if os.name == "nt" and focus_existing_window():
+    if not browser_setup and os.name == "nt" and focus_existing_window():
         return
-    for env, rel in [
-        ("PROGRAMFILES(X86)", "Microsoft/Edge/Application/msedge.exe"),
-        ("PROGRAMFILES", "Microsoft/Edge/Application/msedge.exe"),
-        ("LOCALAPPDATA", "Microsoft/Edge/Application/msedge.exe"),
-        ("PROGRAMFILES", "Google/Chrome/Application/chrome.exe"),
-        ("LOCALAPPDATA", "Google/Chrome/Application/chrome.exe"),
-    ]:
-        executable = Path(os.environ.get(env, "")) / rel
-        if executable.is_file():
-            subprocess.Popen([str(executable), "--app=" + ORIGIN + "/", "--window-size=1380,860"],
-                             creationflags=QUIET, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = ORIGIN + ("/?setup=browser" if browser_setup else "/")
+    for browser in BROWSERS:
+        if executable := browser_executable(browser):
+            launch_browser(executable, "--app=" + url, "--window-size=1380,860")
             return
-    webbrowser.open(ORIGIN)
+    webbrowser.open(url)
 
 
 def focus_existing_window():
@@ -132,6 +145,10 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/health":
             self.send_json({"application": "XDownload", "installation": str(ROOT), "pid": os.getpid()})
             return
+        if path == "/api/extension-setup":
+            self.send_json({"folder": str(EXTENSION),
+                            "browsers": [browser for browser in BROWSERS if browser_executable(browser)]})
+            return
         if path == "/api/state":
             manager = self.server.manager
             if time.monotonic() >= self.server.next_adapter_scan:
@@ -184,6 +201,14 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                 return
             if self.path == "/api/extension-folder":
                 os.startfile(EXTENSION)
+            elif self.path == "/api/browser-extensions":
+                browser = payload.get("browser")
+                if browser not in BROWSERS:
+                    raise ValueError("Choose Chrome or Edge.")
+                executable = browser_executable(browser)
+                if not executable:
+                    raise ValueError("This browser was not found. Open its Extensions page manually.")
+                launch_browser(executable, f"{browser}://extensions/")
             elif self.path == "/api/download-folder":
                 os.startfile(manager.folder)
             else:
@@ -222,4 +247,4 @@ if __name__ == "__main__":
         serve()
     else:
         ensure_service()
-        show_window()
+        show_window(browser_setup="--browser-setup" in sys.argv)

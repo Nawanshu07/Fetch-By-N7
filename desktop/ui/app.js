@@ -84,6 +84,7 @@ function go(target) {
   $("page-description").textContent = descriptions[page];
   $("bulk-tools").hidden = page !== "downloads";
   if (page === "settings") showSettings();
+  if (page === "extension") loadExtensionSetup();
   $("page-title").textContent = $("crumb-title").textContent = names[page];
   document.title = "XDownload — " + names[page];
   document.querySelectorAll("[data-page]").forEach((b) => {
@@ -634,6 +635,40 @@ for (const [id, path] of [
   ["extension-folder", "extension-folder"],
 ])
   $(id).onclick = () => post(path).catch((e) => toast(e.message));
+async function loadExtensionSetup() {
+  try {
+    const response = await fetch("/api/extension-setup");
+    if (!response.ok) throw Error();
+    const { folder, browsers } = await response.json();
+    $("extension-path").value = folder;
+    $("copy-extension-folder").disabled = !folder;
+    $("browser-setup-manual").hidden = browsers.length > 0;
+    document.querySelectorAll("[data-browser]").forEach((button) => {
+      button.hidden = !browsers.includes(button.dataset.browser);
+    });
+  } catch {
+    $("browser-setup-manual").hidden = false;
+    $("extension-path").placeholder = "Use Open folder to find the extension";
+  }
+}
+document.querySelectorAll("[data-browser]").forEach((button) => {
+  button.onclick = () =>
+    post("browser-extensions", { browser: button.dataset.browser }).catch(
+      (error) => {
+        $("browser-setup-manual").hidden = false;
+        toast(error.message);
+      },
+    );
+});
+$("copy-extension-folder").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("extension-path").value);
+    toast("Extension folder copied");
+  } catch {
+    $("extension-path").select();
+    toast("Press Ctrl+C to copy the selected path");
+  }
+};
 $("search").oninput = () => go("downloads");
 document.onkeydown = (e) => {
   if (
@@ -784,7 +819,7 @@ function drawWave() {
   }
 }
 new ResizeObserver(drawWave).observe($("wave"));
-go("overview");
+go(new URLSearchParams(location.search).get("setup") === "browser" ? "extension" : "overview");
 (async function poll() {
   await refresh();
   setTimeout(poll, 1200);

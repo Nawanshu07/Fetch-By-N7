@@ -1,7 +1,7 @@
 [Setup]
 AppId={{A380739A-A690-47EA-B288-DEA9E3E92B3D}
 AppName=XDownload Manager
-AppVersion=0.6.0
+AppVersion=0.6.1
 AppPublisher=XDownload Manager
 DefaultDirName={localappdata}\Programs\XDownload Manager
 DefaultGroupName=XDownload Manager
@@ -23,7 +23,7 @@ CloseApplications=yes
 RestartApplications=no
 
 [Tasks]
-Name: browser; Description: "Connect XDownload Manager to Chrome and Edge"; Flags: checkedonce
+Name: browser; Description: "Enable downloads from Chrome and Edge"; GroupDescription: "Browser capture (one-time extension setup)"; Flags: checkedonce
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
@@ -31,6 +31,7 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 
 [Icons]
 Name: "{group}\XDownload Manager"; Filename: "{app}\XDownload Manager.exe"; Check: not IsTestMode
+Name: "{group}\Set up browser capture"; Filename: "{app}\XDownload Manager.exe"; Parameters: "--browser-setup"; Tasks: browser; Check: not IsTestMode
 Name: "{userdesktop}\XDownload Manager"; Filename: "{app}\XDownload Manager.exe"; Tasks: desktopicon; Check: not IsTestMode
 
 [Registry]
@@ -38,7 +39,8 @@ Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.xdownload.m
 Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.xdownload.manager"; ValueType: string; ValueData: "{app}\com.xdownload.manager.json"; Tasks: browser; Check: not IsTestMode
 
 [Run]
-Filename: "{app}\XDownload Manager.exe"; Description: "Open XDownload Manager"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\XDownload Manager.exe"; Parameters: "--browser-setup"; Description: "Open XDownload and show browser setup"; Tasks: browser; Flags: postinstall nowait skipifsilent
+Filename: "{app}\XDownload Manager.exe"; Description: "Open XDownload Manager"; Tasks: not browser; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\runtime\python\python.exe"; Parameters: "-B ""{app}\desktop\engine\stop_installed.py"""; Flags: runhidden waituntilterminated skipifdoesntexist

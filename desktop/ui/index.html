@@ -254,34 +254,34 @@
           <div class="extension-mark">
             <i aria-hidden="true" class="i-puzzle"></i>
           </div>
-          <h2>Browser capture</h2>
-          <p>Send file downloads from Chrome or Edge directly to your queue.</p>
+          <h2>Set up browser capture</h2>
+          <p>Load the XDownload extension once in each Chrome or Edge profile where you want to capture downloads.</p>
           <ol class="setup">
             <li>
-              <b>Open your browser’s extensions page</b
-              ><span
-                >Type <code>chrome://extensions</code> or
-                <code>edge://extensions</code> in the address bar.</span
-              >
+              <b>Open Extensions</b>
+              <div class="setup-actions">
+                <button class="secondary" type="button" data-browser="chrome" hidden>Open Chrome Extensions</button>
+                <button class="secondary" type="button" data-browser="edge" hidden>Open Edge Extensions</button>
+              </div>
+              <p id="browser-setup-manual" hidden>Enter <code>chrome://extensions</code> in Chrome or <code>edge://extensions</code> in Edge.</p>
             </li>
             <li>
-              <b>Load XDownload</b
-              ><span
-                >Enable Developer mode, choose <strong>Load unpacked</strong>,
-                and select the extension folder.</span
-              ><button class="secondary" id="extension-folder">
-                <i aria-hidden="true" class="i-folder2-open"></i> Open extension
-                folder
-              </button>
+              <b>Select the extension folder</b>
+              <p>Turn on Developer mode, choose <strong>Load unpacked</strong>, and paste this folder path into the folder picker.</p>
+              <div class="setup-actions">
+                <input id="extension-path" aria-label="Extension folder path" readonly placeholder="Locating extension folder…" />
+                <button class="primary" type="button" id="copy-extension-folder" disabled>Copy folder path</button>
+                <button class="secondary" type="button" id="extension-folder">
+                  <i aria-hidden="true" class="i-folder2-open"></i> Open folder
+                </button>
+              </div>
             </li>
             <li>
-              <b>Enable automatic capture</b
-              ><span
-                >Open XDownload from the browser toolbar to check the desktop
-                connection and turn capture on.</span
-              >
+              <b>Check the connection</b>
+              <p>Open XDownload from the browser’s Extensions menu. Look for <strong>Desktop connection ready</strong> and keep <strong>Capture downloads</strong> enabled.</p>
             </li>
           </ol>
+          <p class="setup-update"><b>Updating an existing extension?</b> Click <strong>Reload</strong> on the XDownload card, then refresh any open video pages.</p>
         </section>
         <section class="card extra-page settings-page" id="settings" hidden>
           <div class="section-title">

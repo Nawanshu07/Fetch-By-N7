@@ -6,14 +6,18 @@ using System.Windows.Forms;
 internal static class Launcher
 {
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
         string directory = AppDomain.CurrentDomain.BaseDirectory;
         try
         {
+            string command = "-B \"" + Path.Combine(directory, "desktop", "engine", "app.py") + "\"";
+            if (Array.IndexOf(args, "--browser-setup") >= 0)
+                command += " --browser-setup";
+
             var start = new ProcessStartInfo(
                 Path.Combine(directory, "runtime", "python", "pythonw.exe"),
-                "-B \"" + Path.Combine(directory, "desktop", "engine", "app.py") + "\"");
+                command);
             start.WorkingDirectory = directory;
             start.UseShellExecute = false;
             start.CreateNoWindow = true;

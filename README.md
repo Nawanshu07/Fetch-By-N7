@@ -4,7 +4,7 @@ XDownload is a Windows download manager with a desktop queue and an optional Chr
 
 ## Install on Windows
 
-Run `XDownload-Setup-x64.exe` for a per-user installation on Windows x64. Setup includes the transfer runtimes, a Start menu shortcut, and optional native messaging registration for Chrome and Edge. See the [installer guide](installer/README.md) to build the installer.
+Run `XDownload-Setup-x64.exe` for a per-user installation on Windows x64. Keep **Enable downloads from Chrome and Edge** selected to register the browser connection and open the setup guide at the end. The guide walks you through loading the extension once in each browser profile you use. See the [installer guide](installer/README.md) for the steps and build instructions.
 
 The desktop queue supports individual and bulk pause and resume, retry, live speed and ETA, sorting, and clearing completed history. **Settings** controls the default save folder and how many transfers run at once. The folder applies to both manual and browser downloads.
 
@@ -19,14 +19,14 @@ python .\desktop\engine\app.py
 
 The launcher opens the dashboard in a dedicated browser app window when Chrome or Edge is installed. The local dashboard is available at `http://127.0.0.1:49371/`. The queue is stored under `%LOCALAPPDATA%\XDownloadManager\data`. Files go to your Downloads folder by default.
 
-## Capture downloads from Chrome or Edge
+## Set up browser capture from source
 
 ```powershell
 .\desktop\engine\native\Build.ps1
 .\browser\Register-Host.ps1
 ```
 
-Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, then choose **Load unpacked** and select `browser\extension` from the installed app or the source folder. GoFile handoff automatically uses the active GoFile session. Supported direct downloads appear in the desktop queue. The browser continues its own download if the desktop host declines the request. See the [browser setup guide](browser/README.md).
+Open **Browser extension** in the app for the setup guide, then load `browser\extension` from this repository. GoFile handoff automatically uses the active GoFile session. Supported direct downloads appear in the desktop queue. The browser continues its own download if the desktop host declines the request. See the [browser setup guide](browser/README.md).
 
 ## YouTube quality
 

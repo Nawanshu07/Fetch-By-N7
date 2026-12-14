@@ -2,6 +2,10 @@
 
 ## Connect Chrome or Edge
 
+If you installed XDownload on Windows, open **Set up browser capture** from the Start menu and follow the guide for your browser profile. The setup registers the native host when you select **Enable downloads from Chrome and Edge**. See the [installer guide](../installer/README.md).
+
+If you run XDownload from source, follow these steps.
+
 1. From the project root, build the native host with `.\desktop\engine\native\Build.ps1`, then run `.\browser\Register-Host.ps1`. Pass `-HostPath` with the full path to the executable if you use a custom build location.
 2. In Chrome open `chrome://extensions`. In Edge open `edge://extensions`. Turn on **Developer mode**, choose **Load unpacked**, and select the project's `browser\extension` folder.
 3. Open **XDownload Manager** from the browser's extensions menu. **Desktop connection ready** confirms the browser can reach the host. The **Capture downloads** switch controls automatic handoff.
