@@ -19,7 +19,7 @@ import youtube
 
 ROOT = Path(__file__).resolve().parents[2]
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-HEADERS = {"User-Agent": "XDownloadManager/1.0", "Accept-Encoding": "identity"}
+HEADERS = {"User-Agent": "FetchX/0.7", "Accept-Encoding": "identity"}
 
 
 def url_checked(value):
@@ -33,8 +33,13 @@ def url_checked(value):
     return urllib.parse.urlunsplit(url._replace(fragment=""))
 
 
-def open_download(url, headers, timeout, gofile_token=None):
+def open_download(url, headers, timeout, gofile_token=None, referrer=None):
     request = urllib.request.Request(url, headers=headers)
+    if referrer:
+        source = urllib.parse.urlsplit(url_checked(referrer))
+        dest = urllib.parse.urlsplit(url)
+        if (source.scheme, source.netloc) == (dest.scheme, dest.netloc):
+            request.add_unredirected_header("Referer", source.geturl())
     if gofile_token is not None:
         target = urllib.parse.urlsplit(url)
         if (target.scheme != "https" or target.port not in (None, 443)
@@ -95,6 +100,7 @@ class Stopped(Exception):
 
 class DownloadManager:
     MAX_TRANSFERS = 6
+    CONFIRMATION_TIMEOUT = 600
 
     def __init__(self):
         self.data = Path(os.environ.get("XDOWNLOAD_DATA_DIR", Path(os.environ["LOCALAPPDATA"]) / "XDownloadManager/data"))
@@ -109,6 +115,7 @@ class DownloadManager:
         self.active = {}
         self.browser_streams = {}
         self.gofile_sessions = {}
+        self.confirmation_deadlines = {}
         self.threads = []
         with self.db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
@@ -160,21 +167,26 @@ class DownloadManager:
             finally:
                 conn.close()
 
+    @staticmethod
+    def public_job(row):
+        job = dict(row)
+        job["canResume"] = bool(job["etag"]) and job["mode"] == "Single stream"
+        for key in ("adapters", "per_adapter"):
+            job[key] = json.loads(job[key])
+        for key in ("request_id", "etag", "final_url"):
+            del job[key]
+        return job
+
     def snapshot(self):
         with self.db() as db:
-            jobs = [dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY created DESC")]
-        for job in jobs:
-            for key in ("adapters", "per_adapter"):
-                job[key] = json.loads(job[key])
-            for key in ("request_id", "etag", "final_url"):
-                del job[key]
-        return jobs
+            rows = db.execute("SELECT * FROM jobs ORDER BY created DESC").fetchall()
+        return [self.public_job(row) for row in rows]
 
     def find_request(self, key):
         with self.db() as db:
             return db.execute("SELECT id FROM jobs WHERE request_id=?", (key,)).fetchone()
 
-    def add_browser(self, payload):
+    def add_browser(self, payload, *, confirmation=False):
         key = str(uuid.UUID(payload["requestId"]))
         previous = self.find_request(key)
         if previous:
@@ -188,11 +200,20 @@ class DownloadManager:
         if payload.get("kind") == "youtube":
             if not youtube.video_id(url):
                 raise ValueError("Select a YouTube video to download.")
-            return self.add(url, payload.get("filename"), request_id=key, quality=payload.get("quality"))
+            with self.lock:
+                check_deadline()
+                previous = self.find_request(key)
+                if previous:
+                    return previous["id"]
+                job = self.add(url, payload.get("filename"), request_id=key, quality=payload.get("quality"),
+                               confirmation=confirmation)
+                if confirmation:
+                    self.confirmation_deadlines[job] = time.monotonic() + self.CONFIRMATION_TIMEOUT
+                return job
         # The verified response itself is consumed by the download worker. Opening a
         # separate probe can spend a one-time URL or start two identical transfers.
         gofile_token = payload.get("gofileToken")
-        response = open_download(url, HEADERS, 7, gofile_token)
+        response = open_download(url, HEADERS, 7, gofile_token, payload.get("referrer"))
         try:
             url_checked(response.url)
             if response.status != 200:
@@ -220,17 +241,21 @@ class DownloadManager:
                 if previous:
                     return previous["id"]
                 source = "GoFile" if gofile_token else "Browser"
-                job = self.add(url, payload.get("filename"), source=source, request_id=key)
+                job = self.add(url, payload.get("filename"), source=source, request_id=key,
+                               confirmation=confirmation, total=int(size) if size.isdigit() else 0)
                 self.browser_streams[job] = response
                 if gofile_token:
                     self.gofile_sessions[job] = gofile_token
+                if confirmation:
+                    self.confirmation_deadlines[job] = time.monotonic() + self.CONFIRMATION_TIMEOUT
                 response = None
                 return job
         finally:
             if response is not None:
                 response.close()
 
-    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None, quality=None):
+    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None, quality=None,
+            *, confirmation=False, total=0):
         url = url_checked(url)
         if adapters is None:
             adapters = []
@@ -268,10 +293,13 @@ class DownloadManager:
                 path = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
                 number += 1
             job_id = uuid.uuid4().hex
-            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,quality)
-                       VALUES(?,?,?,?,?,'queued',?,?,?,?)""",
-                       (job_id, request_id, url, path.name, str(path), source, time.time(), json.dumps(adapters), quality))
-        self.wake.set()
+            status = "awaiting_confirmation" if confirmation else "queued"
+            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,quality,total)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                       (job_id, request_id, url, path.name, str(path), status, source, time.time(),
+                        json.dumps(adapters), quality, total))
+        if not confirmation:
+            self.wake.set()
         return job_id
 
     def row(self, job_id):
@@ -283,6 +311,8 @@ class DownloadManager:
 
     def start(self):
         with self.db() as db:
+            # Unconfirmed requests lose their verified response when the service exits.
+            db.execute("DELETE FROM jobs WHERE status='awaiting_confirmation'")
             for row in db.execute("SELECT * FROM jobs WHERE status='publishing'").fetchall():
                 done = Path(row["path"]).is_file() and not self.part(row).exists()
                 db.execute("UPDATE jobs SET status=?,speed=0 WHERE id=?", ("completed" if done else "queued", row["id"]))
@@ -302,6 +332,7 @@ class DownloadManager:
                 stream.close()
             self.browser_streams.clear()
             self.gofile_sessions.clear()
+            self.confirmation_deadlines.clear()
         for thread in self.threads:
             thread.join(timeout=2)
 
@@ -318,7 +349,14 @@ class DownloadManager:
             row = self.row(job_id)
             status = row["status"]
             with self.db() as db:
-                if action == "remove":
+                if action == "confirm":
+                    if status != "awaiting_confirmation":
+                        return  # Duplicate approval must never start a second transfer.
+                    db.execute("UPDATE jobs SET status='queued' WHERE id=?", (job_id,))
+                    self.confirmation_deadlines.pop(job_id, None)
+                elif action in ("remove", "reject"):
+                    if action == "reject" and status != "awaiting_confirmation":
+                        return
                     if status in ("downloading", "publishing") or job_id in self.active:
                         raise ValueError("Pause the download before removing it.")
                     self.part(row).unlink(missing_ok=True)
@@ -335,17 +373,22 @@ class DownloadManager:
                     elif action == "cancel":
                         self.part(row).unlink(missing_ok=True)
                         db.execute("UPDATE jobs SET received=0,per_adapter='{}' WHERE id=?", (job_id,))
-                if action in ("cancel", "remove", "pause"):
+                if action in ("cancel", "remove", "pause", "reject"):
                     unopened = self.browser_streams.pop(job_id, None)
                     if unopened is not None:
                         unopened.close()
-                if action in ("cancel", "remove"):
+                if action in ("cancel", "remove", "reject"):
                     self.gofile_sessions.pop(job_id, None)
+                    self.confirmation_deadlines.pop(job_id, None)
         self.wake.set()
 
     def _worker(self):
         while not self.stop.is_set():
             with self.lock, self.db() as db:
+                now = time.monotonic()
+                for job, deadline in list(self.confirmation_deadlines.items()):
+                    if deadline <= now:
+                        self.action(job, "reject")
                 row = None
                 if len(self.active) < self.parallel:
                     candidates = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created").fetchall()
@@ -400,42 +443,39 @@ class DownloadManager:
                        (*fields.values(), row["id"]))
 
     def _youtube(self, row, event):
-        for attempt in range(2):
-            if event.is_set():
-                raise Stopped()
-            self._update(row, mode="Finding YouTube quality", received=0, total=0, speed=0, per_adapter="{}")
-            media = youtube.resolve(row["url"], event, row["quality"] or youtube.DEFAULT_QUALITY)
-            if event.is_set():
-                raise Stopped()
-            last_time = time.monotonic()
-            last_bytes = 0
-            mode = ""
+        if event.is_set():
+            raise Stopped()
+        self._update(row, mode="Finding YouTube quality", received=0, total=0, speed=0, per_adapter="{}")
+        media = youtube.resolve(row["url"], event, row["quality"] or youtube.DEFAULT_QUALITY)
+        if event.is_set():
+            raise Stopped()
+        last_time = time.monotonic()
+        last_bytes = 0
+        mode = ""
 
-            def progress(stage, received, total):
-                nonlocal last_time, last_bytes, mode
-                now = time.monotonic()
-                interval = now - last_time
-                if mode != stage or interval >= 0.25:
-                    speed = (received - last_bytes) / interval if interval >= 0.25 and mode == stage else 0
-                    self._update(row, mode=stage, received=received, total=total, speed=speed,
-                                 per_adapter=json.dumps({"Default connection": received}))
-                    mode, last_time, last_bytes = stage, now, received
+        def progress(stage, received, total):
+            nonlocal last_time, last_bytes, mode
+            now = time.monotonic()
+            interval = now - last_time
+            if mode != stage or interval >= 0.25:
+                speed = (received - last_bytes) / interval if interval >= 0.25 and mode == stage else 0
+                self._update(row, mode=stage, received=received, total=total, speed=speed,
+                             per_adapter=json.dumps({"Default connection": received}))
+                mode, last_time, last_bytes = stage, now, received
 
-            try:
-                youtube.save(media, self.part(row), event, progress)
-                self._update(row, mode=media.label, speed=0,
-                             per_adapter=json.dumps({"Default connection": self.part(row).stat().st_size}))
-                return
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-                if isinstance(error, urllib.error.HTTPError) and error.code == 429:
-                    youtube.defer_requests()
-                    raise youtube.rate_limited() from error
-                if isinstance(error, urllib.error.HTTPError) and error.code in (401, 403):
-                    raise youtube.DownloadError("YouTube access required",
-                                                "YouTube refused this stream. Open it in YouTube to check the download options.") from error
-                retryable = not isinstance(error, urllib.error.HTTPError) or error.code in (408, 500, 502, 503, 504)
-                if attempt or not retryable:
-                    raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
+        try:
+            youtube.save(media, self.part(row), event, progress)
+            self._update(row, mode=media.label, speed=0,
+                         per_adapter=json.dumps({"Default connection": self.part(row).stat().st_size}))
+            return
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            if isinstance(error, urllib.error.HTTPError) and error.code == 429:
+                youtube.defer_requests()
+                raise youtube.rate_limited() from error
+            if isinstance(error, urllib.error.HTTPError) and error.code in (401, 403):
+                raise youtube.DownloadError("YouTube access required",
+                                            "YouTube refused this stream. Open it in YouTube to check the download options.") from error
+            raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
 
     def _stream(self, row, event):
         partial = self.part(row)
@@ -463,6 +503,7 @@ class DownloadManager:
             if response.status == 206:
                 match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
                 if (not offset or not match or int(match[1]) != offset or int(match[2]) != int(match[3]) - 1
+                        or int(match[3]) <= offset or (row["total"] and int(match[3]) != row["total"])
                         or response.headers.get("ETag") != row["etag"] or response.url != row["final_url"]):
                     raise ValueError("The server returned an inconsistent resume range.")
                 total = int(match[3])

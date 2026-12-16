@@ -32,7 +32,7 @@ async function send(url, mediaKind, title) {
     result = {ok: false, error: describeFailure(error)};
   }
   await chrome.storage.local.set({
-    lastOutcome: result.ok ? "Sent to XDownload Manager" : "XDownload could not accept the file",
+    lastOutcome: result.ok ? "Sent to FetchX Download Manager" : "FetchX could not accept the file",
     lastReason: result.error || "",
   });
   return result;
@@ -53,13 +53,13 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: menu,
-      title: "Download with XDownload",
+      title: "Download with FetchX",
       contexts: ["audio", "video", "link"],
       targetUrlPatterns: ["http://*/*", "https://*/*"],
     });
     chrome.contextMenus.create({
       id: youtubeMenu,
-      title: "Download this YouTube video with XDownload",
+      title: "Download this YouTube video with FetchX",
       contexts: ["page", "video", "audio"],
       documentUrlPatterns: ["https://*.youtube.com/watch*", "https://*.youtube.com/shorts/*", "https://*.youtube.com/live/*"],
     });

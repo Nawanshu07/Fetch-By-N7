@@ -35,9 +35,15 @@ function browser(enabled, reply) {
     },
     disconnect() {},
   };
-  return {
+  const api = {
     events,
-    runtime: {connectNative: () => port},
+    runtime: {connectNative: () => port, onConnect: event(), getURL: path => "chrome-extension://test/" + path},
+    windows: {create: async ({url}) => {
+      const reply = event();
+      const channel = {name: url.split("#")[1], sender: {url}, onDisconnect: event(), onMessage: reply,
+        postMessage: () => reply.fire(true)};
+      api.runtime.onConnect.fire(channel);
+    }},
     storage: {local: {
       get: async () => ({captureEnabled: enabled}),
       set: async value => events.push(value.lastOutcome),
@@ -54,6 +60,7 @@ function browser(enabled, reply) {
       },
     },
   };
+  return api;
 }
 
 test("hands off a direct download with a basename and useful metadata", () => {
@@ -78,7 +85,7 @@ test("leaves private, unsafe, and unsupported downloads in the browser", () => {
 test("answers filename determination before canceling and erasing", async () => {
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   await handoff(item, api, () => api.events.push("suggest"));
-  assert.deepEqual(api.events, ["sent", "reply", "suggest", "cancel 9", "erase 9", "Sent to XDownload Manager"]);
+  assert.deepEqual(api.events, ["sent", "reply", "suggest", "cancel 9", "erase 9", "Sent to FetchX Download Manager"]);
 });
 
 test("leaves downloads in the browser on failed, unavailable, or mismatched host", async () => {
@@ -86,7 +93,7 @@ test("leaves downloads in the browser on failed, unavailable, or mismatched host
     const api = browser(true, response);
     await handoff(item, api, () => api.events.push("suggest"));
     assert.equal(api.events.includes("cancel 9"), false);
-    assert.deepEqual(api.events.slice(-2), ["Continued in the browser", "suggest"]);
+    assert.deepEqual(api.events.slice(-2), ["suggest", "Approved in the browser"]);
   }
 });
 
@@ -94,7 +101,7 @@ test("never calls suggest or cancel when Chrome has already removed the download
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   api.downloads.search = async () => [];
   await handoff(item, api, () => api.events.push("suggest"));
-  assert.deepEqual(api.events, ["sent", "reply", "Sent to XDownload Manager"]);
+  assert.deepEqual(api.events, ["sent", "reply", "Sent to FetchX Download Manager"]);
 });
 
 test("disabled capture never contacts the host", async () => {
@@ -107,7 +114,7 @@ test("reports both copies if the browser cannot cancel an accepted handoff", asy
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   api.downloads.cancel = async () => { throw new Error("Download already completed"); };
   await handoff(item, api);
-  assert.equal(api.events.at(-1), "Queued in XDownload. Check the browser copy.");
+  assert.equal(api.events.at(-1), "Queued in FetchX. Check the browser copy.");
 });
 
 test("automatically reads the GoFile cookie only for a supported transfer", async () => {
@@ -126,7 +133,7 @@ test("automatically reads the GoFile cookie only for a supported transfer", asyn
     }};
     await handoff({...item, finalUrl: url}, api);
     assert.equal(checked, expected);
-    assert.equal(api.events.at(-1), "Sent to XDownload Manager");
+    assert.equal(api.events.at(-1), "Sent to FetchX Download Manager");
   }
 });
 

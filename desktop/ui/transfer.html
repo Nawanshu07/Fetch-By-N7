@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>FetchX Transfer</title>
+    <script>
+      try {
+        if (localStorage.getItem("appearance") === "light")
+          document.documentElement.dataset.theme = "light";
+      } catch {}
+    </script>
+    <link rel="icon" href="/assets/app-icon.ico" />
+    <link rel="stylesheet" href="/assets/icons.css" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/transfer.css" />
+    <script src="/download-format.js" defer></script>
+    <script src="/transfer.js" defer></script>
+  </head>
+  <body class="transfer-window">
+    <main class="transfer-shell">
+      <nav class="transfer-nav" aria-label="Transfer views">
+        <button
+          data-panel="download"
+          aria-pressed="true"
+          aria-controls="download"
+          aria-label="Download status"
+        >
+          Download
+        </button>
+        <button
+          data-panel="options"
+          aria-pressed="false"
+          aria-controls="options"
+        >
+          Options
+        </button>
+        <button
+          data-panel="connections"
+          aria-pressed="false"
+          aria-controls="connections"
+        >
+          Connections
+        </button>
+      </nav>
+      <h1 class="transfer-name">
+        <i class="i-file-earmark" aria-hidden="true"></i
+        ><span id="file-name">Opening download…</span>
+      </h1>
+      <section id="download" aria-label="Download status">
+        <p id="confirmation" hidden>Download this file?</p>
+        <dl class="transfer-facts">
+          <dt>Address</dt>
+          <dd id="origin">—</dd>
+          <dt>Status</dt>
+          <dd id="phase" data-status="">Connecting…</dd>
+          <dt>File size</dt>
+          <dd id="total">—</dd>
+          <dt class="pending-fact" hidden>Save to</dt>
+          <dd class="pending-fact" id="destination" hidden>—</dd>
+          <dt class="running-fact">Downloaded</dt>
+          <dd class="running-fact" id="received">—</dd>
+          <dt class="running-fact">Speed</dt>
+          <dd class="running-fact" id="rate">—</dd>
+          <dt class="running-fact">Time remaining</dt>
+          <dd class="running-fact" id="remaining">—</dd>
+          <dt class="running-fact">Resume</dt>
+          <dd class="running-fact" id="resume-info">—</dd>
+        </dl>
+        <div id="progress-area" hidden>
+          <progress
+            id="progress"
+            aria-label="Download progress"
+            max="100"
+          ></progress>
+          <p class="transfer-mode" id="mode"></p>
+          <div
+            id="connection-strip"
+            class="connection-strip"
+            aria-hidden="true"
+          ></div>
+        </div>
+      </section>
+      <section id="options" aria-label="Transfer options" hidden>
+        <dl class="transfer-facts">
+          <dt>Save path</dt>
+          <dd id="save-path">—</dd>
+          <dt>Source</dt>
+          <dd id="source">—</dd>
+          <dt>Quality</dt>
+          <dd id="quality">—</dd>
+        </dl>
+      </section>
+      <section id="connections" aria-label="Connection usage" hidden>
+        <div id="connection-list"></div>
+      </section>
+      <p id="transfer-error" class="form-error" role="status" hidden></p>
+      <footer class="transfer-actions">
+        <button id="cancel" class="secondary" hidden>
+          <i class="i-x-lg" aria-hidden="true"></i> Cancel
+        </button>
+        <button id="pause" class="secondary" hidden>Pause</button>
+        <button id="folder" class="secondary" hidden>
+          <i class="i-folder2-open" aria-hidden="true"></i> Open folder
+        </button>
+        <button id="close" class="secondary">Close</button>
+        <button id="download-button" class="primary" hidden>
+          <i class="i-download" aria-hidden="true"></i> Download
+        </button>
+      </footer>
+    </main>
+    <dialog id="cancel-dialog" aria-labelledby="cancel-title">
+      <h2 id="cancel-title">Cancel this transfer?</h2>
+      <p>The partial file will be discarded.</p>
+      <form method="dialog" class="modal-actions">
+        <button class="secondary" value="keep" autofocus>
+          Keep downloading
+        </button>
+        <button class="primary" value="cancel">Cancel download</button>
+      </form>
+    </dialog>
+  </body>
+</html>

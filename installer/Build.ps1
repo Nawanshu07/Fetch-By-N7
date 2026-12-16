@@ -75,7 +75,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $ffmpegFiles 'README.txt') -Destination (Join-Path $youtubeDir 'FFmpeg-README.txt')
 
     $icon = Join-Path $repo 'desktop\ui\assets\app-icon.ico'
-    & $csc /nologo /target:winexe /platform:x64 "/win32icon:$icon" /reference:System.Windows.Forms.dll "/out:$stage\XDownload Manager.exe" (Join-Path $PSScriptRoot 'Launcher.cs')
+    & $csc /nologo /target:winexe /platform:x64 "/win32icon:$icon" /reference:System.Windows.Forms.dll "/out:$stage\FetchX Download Manager.exe" (Join-Path $PSScriptRoot 'Launcher.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Desktop launcher compilation failed.' }
     & $csc /nologo /target:exe /platform:x64 "/win32icon:$icon" "/out:$hostDir\XDownload.NativeHost.exe" (Join-Path $repo 'desktop\engine\native\NativeHost.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Browser bridge compilation failed.' }
@@ -88,7 +88,9 @@ try {
     }
     & $Compiler /Qp "/DRepo=$repo" "/DStage=$stage" (Join-Path $PSScriptRoot 'XDownload.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-    Get-Item -LiteralPath (Join-Path $outputDir 'XDownload-Setup-x64.exe') | Select-Object FullName,Length
+    $setup = Join-Path $outputDir 'FetchX-Setup-x64.exe'
+    Copy-Item -LiteralPath $setup -Destination $repo -Force
+    Get-Item -LiteralPath $setup | Select-Object FullName,Length
 }
 finally {
     $absolute = (Resolve-Path -LiteralPath $stage).Path

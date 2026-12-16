@@ -33,7 +33,7 @@ async function main() {
   const port = await listen(reserve);
   await new Promise(resolve => reserve.close(resolve));
   const base = 'http://127.0.0.1:' + port;
-  const data = Buffer.from('XDownload queue verification.\r\n'.repeat(128 * 1024));
+  const data = Buffer.from('FetchX queue verification.\r\n'.repeat(128 * 1024));
   let release = false;
   let allowRetry = false;
   const fixture = http.createServer(async (req, res) => {
@@ -71,14 +71,36 @@ async function main() {
   try {
     await waitFor('service to start', () => fetch(base + '/api/health').then(r => r.ok).catch(() => false));
     browser = await chromium.launch({ channel: 'chromium', headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE });
+    const oldProfile = await browser.newPage();
+    await oldProfile.addInitScript(() => localStorage.setItem('theme', 'light'));
+    await oldProfile.goto(base);
+    assert.equal(await oldProfile.locator('html').getAttribute('data-theme'), 'dark');
+    await oldProfile.close();
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(8000);
     page.on('pageerror', error => browserErrors.push(error.message));
     await page.goto(base);
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    assert.equal(await page.getByRole('heading', { name: 'FetchX Download Manager', exact: true }).count(), 1);
+    assert.ok(await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded');
+    }), 'Inter loads from the bundled assets');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('radio', { name: 'Light', exact: true }).check();
+    await page.reload();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    if (process.env.XDOWNLOAD_QA_IMAGES) {
+      await fs.mkdir(process.env.XDOWNLOAD_QA_IMAGES, {recursive: true});
+      await page.screenshot({path: path.join(process.env.XDOWNLOAD_QA_IMAGES, 'settings-light.png')});
+    }
+    await page.getByRole('radio', { name: 'Dark', exact: true }).check();
+    await page.getByRole('button', { name: 'All files', exact: true }).click();
+    console.log('PASS dark mode by default and Light preference persists after reload');
     if (process.env.XDOWNLOAD_QA_IMAGES) {
       await page.getByText('Engine online').waitFor();
-      await fs.mkdir(process.env.XDOWNLOAD_QA_IMAGES, {recursive: true});
-      await page.screenshot({path: path.join(process.env.XDOWNLOAD_QA_IMAGES, 'overview.png')});
+      await page.screenshot({path: path.join(process.env.XDOWNLOAD_QA_IMAGES, 'empty-dark.png')});
     }
     async function add(name) {
       await page.getByRole('button', { name: 'New download', exact: true }).first().click();
@@ -88,13 +110,12 @@ async function main() {
     await add('Zebra.txt');
     await add('Alpha.txt');
     await waitFor('two active transfers', async () => (await state()).jobs.filter(j => j.status === 'downloading' && j.speed > 0).length === 2);
-    await waitFor('live speed and ETA', async () => (await page.locator('.job-speed').allTextContents())
-      .some(label => /\/s/.test(label) && /\d+\s*(s|m|h)/i.test(label)));
+    await waitFor('live speed and ETA', () => page.locator('.job-row').evaluateAll(rows =>
+      rows.some(row => /\/s/.test(row.querySelector('.job-speed').textContent) &&
+        /\d{2}:\d{2}/.test(row.querySelector('.job-eta').textContent) &&
+        row.querySelector('.status-cell progress'))));
     if (process.env.XDOWNLOAD_QA_IMAGES) {
-      const theme = page.getByRole('button', {name: 'Switch appearance'});
-      await theme.click();
       await page.screenshot({path: path.join(process.env.XDOWNLOAD_QA_IMAGES, 'active-dark.png')});
-      await theme.click();
     }
     await page.getByRole('button', { name: 'Pause Zebra.txt', exact: true }).click();
     await waitFor('row pause', () => hasStatus('Zebra.txt', 'paused'));
@@ -106,7 +127,11 @@ async function main() {
     await waitFor('paused total', async () => (await page.locator('#paused-total').textContent()) === '2');
     console.log('PASS row pause/resume and bulk pause on real transfers');
 
-    await page.getByRole('button', { name: /^Downloads\b/ }).first().click();
+    await page.getByRole('button', { name: 'Documents', exact: true }).click();
+    assert.equal(await page.locator('.job-row').count(), 2);
+    await page.getByRole('button', { name: 'Videos', exact: true }).click();
+    assert.equal(await page.locator('.job-row').count(), 0);
+    await page.getByRole('button', { name: 'All files', exact: true }).click();
     const sort = page.getByRole('combobox', { name: 'Sort downloads' });
     const sortNames = await sort.locator('option').allTextContents();
     const nameSort = sortNames.find(name => /name/i.test(name));
@@ -127,6 +152,7 @@ async function main() {
 
     await add('retry.txt');
     await waitFor('failed transfer', () => hasStatus('retry.txt', 'failed'));
+    await page.locator('summary').getByText('Unfinished', { exact: true }).click();
     await page.getByRole('button', { name: 'Failed', exact: true }).click();
     await waitFor('failed filter', async () => (await page.locator('#job-list').innerText()).includes('retry.txt'));
     assert.ok(!(await page.locator('#job-list').innerText()).includes('Zebra.txt'));
@@ -137,11 +163,16 @@ async function main() {
     console.log('PASS failed filter and retry after the origin recovered');
 
     await page.getByRole('button', { name: 'All files', exact: true }).click();
-    for (const width of [1280, 760, 550, 360]) {
+    for (const width of [1280, 860, 760, 550, 360]) {
       await page.setViewportSize({ width, height: 800 });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, `Queue overflows by ${overflow}px at ${width}px`);
     }
+    if (process.env.XDOWNLOAD_QA_IMAGES)
+      await page.screenshot({path: path.join(process.env.XDOWNLOAD_QA_IMAGES, 'narrow-dark.png')});
+    await page.getByRole('button', { name: 'Toggle navigation' }).click();
+    await page.getByRole('button', { name: 'All files', exact: true }).click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'Clear completed', exact: true }).click();
     const confirm = page.getByRole('dialog', { name: 'Clear completed downloads?' });

@@ -7,15 +7,22 @@ const names = {
   extension: "Browser extension",
   settings: "Settings",
 };
-const descriptions = {
-  overview: "Monitor your downloads and internet connections.",
-  downloads: "Search, sort, and control your download queue.",
-  connections: "View the adapters available to XDownload.",
-  extension: "Connect downloads and media from Chrome or Edge.",
-  settings: "Set where files go and how many download at once.",
+const filterNames = {
+  all: "Downloads",
+  active: "Active downloads",
+  paused: "Paused downloads",
+  completed: "Completed downloads",
+  failed: "Failed downloads",
+  unfinished: "Unfinished downloads",
+  application: "Applications",
+  video: "Videos",
+  audio: "Audio",
+  archive: "Archives",
+  document: "Documents",
+  other: "Other downloads",
 };
 let state = { jobs: [], adapters: [], downloadFolder: "", parallel: 2 },
-  page = "overview",
+  page = "downloads",
   filter = "all",
   selected = null,
   lastRows = "",
@@ -28,6 +35,24 @@ const namesCollator = new Intl.Collator(undefined, {
   numeric: true,
   sensitivity: "base",
 });
+const addedFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const narrowWindow = matchMedia("(max-width: 760px)");
+const navToggle = document.querySelector(".mobile-nav");
+function showNavigation(visible) {
+  document.body.classList.toggle(
+    "nav-collapsed",
+    !visible && !narrowWindow.matches,
+  );
+  $("sidebar").classList.toggle("shown", visible && narrowWindow.matches);
+  navToggle.setAttribute("aria-expanded", visible);
+}
 const speedHistory = [];
 const elem = (tag, cls, value) => {
   const item = document.createElement(tag);
@@ -40,22 +65,6 @@ const icon = (name) => {
   element.setAttribute("aria-hidden", "true");
   return element;
 };
-function bytes(n) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let index = 0,
-    amount = Math.max(0, Number(n) || 0);
-  while (amount >= 1000 && index < 4) {
-    amount /= 1000;
-    index++;
-  }
-  return (
-    amount.toLocaleString(undefined, {
-      maximumFractionDigits: amount < 10 && index ? 1 : 0,
-    }) +
-    " " +
-    units[index]
-  );
-}
 const active = (job) =>
   ["downloading", "queued", "publishing"].includes(job.status);
 function toast(message) {
@@ -64,36 +73,33 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3500);
 }
-async function post(path, data = {}) {
-  const response = await fetch("/api/" + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || "Request failed");
-  return result;
-}
 function go(target) {
   page = target;
   for (const id of ["overview", "connections", "extension", "settings"])
     $(id).hidden = id !== page;
   $("queue").hidden = !["overview", "downloads"].includes(page);
-  $("view-all").hidden = page !== "overview";
+  $("queue-title").hidden = page !== "overview";
   $("transfer-stats").hidden = page !== "overview";
-  $("page-description").textContent = descriptions[page];
-  $("bulk-tools").hidden = page !== "downloads";
   if (page === "settings") showSettings();
   if (page === "extension") loadExtensionSetup();
-  $("page-title").textContent = $("crumb-title").textContent = names[page];
-  document.title = "XDownload — " + names[page];
-  document.querySelectorAll("[data-page]").forEach((b) => {
-    b.classList.toggle("current", b.dataset.page === page);
-    if (b.dataset.page === page) b.setAttribute("aria-current", "page");
+  const title = page === "downloads" ? filterNames[filter] : names[page];
+  $("page-title").textContent =
+    page === "downloads" && filter === "all" ? "FetchX Download Manager" : title;
+  document.title = "FetchX — " + title;
+  document.querySelectorAll(".nav-link").forEach((b) => {
+    const current =
+      b.dataset.page === page ||
+      (page === "downloads" && b.dataset.filter === filter);
+    b.classList.toggle("current", current);
+    if (current) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   });
-  $("sidebar").classList.remove("shown");
-  document.querySelector(".mobile-nav").setAttribute("aria-expanded", "false");
+  const sidebar = $("sidebar");
+  const returnFocus =
+    sidebar.classList.contains("shown") &&
+    sidebar.contains(document.activeElement);
+  if (narrowWindow.matches) showNavigation(false);
+  if (returnFocus) $("main").focus({ preventScroll: true });
   drawWave();
   renderRows();
 }
@@ -128,6 +134,7 @@ const sorts = {
   size: (a, b) => b.total - a.total,
 };
 const rowActions = {
+  awaiting_confirmation: ["show", "arrow-up-right", "Review"],
   queued: ["pause", "pause-fill", "Pause"],
   downloading: ["pause", "pause-fill", "Pause"],
   paused: ["resume", "play-fill", "Resume"],
@@ -135,47 +142,42 @@ const rowActions = {
   canceled: ["resume", "arrow-clockwise", "Retry"],
   completed: ["folder", "folder2-open", "Open folder for"],
 };
-const statusNames = {
-  downloading: "Downloading",
-  queued: "Queued",
-  publishing: "Finishing",
-  paused: "Paused",
-  completed: "Completed",
-  failed: "Failed",
-  canceled: "Canceled",
-};
-function eta(job) {
-  if (job.speed <= 0 || job.total <= job.received) return "";
-  const seconds = Math.ceil((job.total - job.received) / job.speed);
-  if (seconds < 60) return seconds + "s";
-  const minutes = Math.ceil(seconds / 60);
-  return minutes < 60
-    ? minutes + "m"
-    : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
-}
 function statusBadge(job) {
   const mark = elem("span", "status " + job.status);
-  const cause = job.status === "failed" && job.source === "YouTube" ? {
-    "YouTube rate limit": "Rate limited",
-    "YouTube access required": "Access required",
-    "YouTube format unavailable": "Format unavailable",
-  }[job.mode] : null;
-  mark.append(
-    elem("span", "status-dot"),
-    elem("span", "", cause || statusNames[job.status] || job.status),
-  );
+  const cause =
+    job.status === "failed" && job.source === "YouTube"
+      ? {
+          "YouTube rate limit": "Rate limited",
+          "YouTube access required": "Access required",
+          "YouTube format unavailable": "Format unavailable",
+        }[job.mode]
+      : null;
+  mark.textContent = cause || statusNames[job.status] || job.status;
   if (cause) mark.title = job.error;
   return mark;
 }
 function fileAppearance(name) {
-  if (/\.(zip|7z|rar|tar|gz)$/i.test(name)) return ["zip", "amber"];
-  if (/\.(mp4|webm|mkv|mov)$/i.test(name)) return ["play", "violet"];
-  if (/\.(mp3|wav|flac|m4a|ogg)$/i.test(name)) return ["music", "violet"];
-  if (/\.(png|jpg|jpeg|webp|gif)$/i.test(name)) return ["image", "mint"];
-  if (/\.(pdf)$/i.test(name)) return ["pdf", "coral"];
-  return ["", "slate"];
+  if (/\.(exe|msi|msix|msixbundle|appx|dmg|pkg|deb|rpm|apk)$/i.test(name))
+    return ["code", "slate", "application"];
+  if (/\.(zip|7z|rar|tar|gz|xz|bz2|tgz)$/i.test(name))
+    return ["zip", "amber", "archive"];
+  if (/\.(mp4|webm|mkv|mov|avi|m4v|wmv|mpg|mpeg)$/i.test(name))
+    return ["play", "violet", "video"];
+  if (/\.(mp3|wav|flac|m4a|ogg|opus|aac|aiff)$/i.test(name))
+    return ["music", "violet", "audio"];
+  if (/\.(png|jpg|jpeg|webp|gif)$/i.test(name))
+    return ["image", "mint", "other"];
+  if (/\.pdf$/i.test(name)) return ["pdf", "coral", "document"];
+  if (/\.(txt|docx?|xlsx?|pptx?|csv|rtf|od[stp]|epub|md)$/i.test(name))
+    return ["text", "slate", "document"];
+  return ["", "slate", "other"];
 }
 function showJob(id) {
+  const job = state.jobs.find((entry) => entry.id === id);
+  if (job?.status === "awaiting_confirmation") {
+    changeJob(job, "show");
+    return;
+  }
   selected = id;
   renderDetail();
   $("detail-dialog").showModal();
@@ -183,15 +185,19 @@ function showJob(id) {
 function renderRows() {
   const query = $("search").value.trim().toLowerCase();
   const sort = $("sort").value;
+  const selection = page === "overview" ? "all" : filter;
   let jobs = state.jobs.filter(
     (job) =>
-      (filter === "all" ||
-        (filter === "active" ? active(job) : job.status === filter)) &&
+      (selection === "all" ||
+        job.status === selection ||
+        (selection === "active" && active(job)) ||
+        (selection === "unfinished" && job.status !== "completed") ||
+        fileAppearance(job.name)[2] === selection) &&
       job.name.toLowerCase().includes(query),
   );
   jobs.sort(sorts[sort] || sorts.newest);
   if (page === "overview") jobs = jobs.slice(0, 6);
-  const signature = JSON.stringify([jobs, filter, query, [...pending]]);
+  const signature = JSON.stringify([jobs, selection, query, [...pending]]);
   if (signature === lastRows) return;
   lastRows = signature;
   const previous = document.activeElement?.dataset.focusKey;
@@ -206,17 +212,18 @@ function renderRows() {
   $("empty").hidden = jobs.length > 0;
   $("empty-title").textContent = query
     ? "No matching files"
-    : filter === "all"
+    : selection === "all"
       ? "Your queue is clear"
-      : "No " + filter + " downloads";
+      : "No files in this view";
   $("empty-description").textContent = query
     ? "Try a different filename."
-    : filter === "all"
+    : selection === "all"
       ? "Add a download link or capture a file from your browser."
-      : "Files with this status appear here.";
+      : "Choose All files to see the full queue.";
 }
 function renderJob(job) {
   const row = elem("div", "job-row row-grid");
+  row.setAttribute("role", "row");
   row.dataset.job = job.id;
   const name = elem("button", "job-name");
   name.type = "button";
@@ -227,29 +234,41 @@ function renderJob(job) {
   const tile = elem("span", "file-icon " + color),
     title = elem("span");
   tile.append(icon("file-earmark" + (suffix ? "-" + suffix : "")));
-  title.append(elem("b", "", job.name), elem("small", "", job.source));
+  title.append(elem("b", "", job.name));
   name.append(tile, title);
 
-  const progressCell = elem("div", "progress-cell"),
-    progress = elem("progress");
-  progress.max = 100;
-  const known = job.total > 0 || job.status === "completed";
-  if (known)
-    progress.value =
-      job.status === "completed" ? 100 : (100 * job.received) / job.total;
-  progress.setAttribute("aria-label", "Progress for " + job.name);
-  const progressText = known
-    ? Math.floor(progress.value) + "%"
-    : job.status === "downloading"
-      ? bytes(job.received)
-      : "?";
-  progressCell.append(elem("span", "", progressText));
-  if (known || job.status === "downloading") progressCell.append(progress);
+  const status = elem("div", "status-cell");
+  if (job.status === "downloading") {
+    const progress = elem("progress");
+    progress.max = 100;
+    if (job.total > 0) progress.value = (100 * job.received) / job.total;
+    progress.setAttribute("aria-label", "Downloading " + job.name);
+    status.classList.add("progress-cell");
+    status.append(
+      progress,
+      elem(
+        "span",
+        "",
+        job.total > 0 ? Math.floor(progress.value) + "%" : bytes(job.received),
+      ),
+    );
+  } else {
+    status.append(statusBadge(job));
+  }
 
-  const speed = elem("div", "job-speed");
-  speed.append(elem("b", "", job.speed > 0 ? bytes(job.speed) + "/s" : "?"));
-  const time = eta(job);
-  if (time) speed.append(elem("small", "", time + " left"));
+  const speed = elem(
+    "span",
+    "job-speed",
+    job.speed > 0 ? bytes(job.speed) + "/s" : "—",
+  );
+  const time = elem("span", "job-eta", eta(job) || "—");
+  const added = elem("time", "job-added", "—");
+  const date = new Date(job.created * 1000);
+  if (job.created && Number.isFinite(date.getTime())) {
+    added.textContent = addedFormat.format(date);
+    added.dateTime = date.toISOString();
+    added.title = date.toLocaleString();
+  }
 
   const actions = elem("div", "row-actions");
   const quick = rowActions[job.status];
@@ -268,14 +287,20 @@ function renderJob(job) {
   details.onclick = () => showJob(job.id);
   actions.append(details);
 
-  row.append(
-    name,
-    statusBadge(job),
-    elem("span", "job-size", job.total ? bytes(job.total) : "?"),
-    progressCell,
+  const file = elem("div", "job-file");
+  file.append(name);
+  for (const cell of [
+    file,
+    elem("span", "job-size", job.total ? bytes(job.total) : "—"),
+    status,
     speed,
+    time,
+    added,
     actions,
-  );
+  ]) {
+    cell.setAttribute("role", "cell");
+    row.append(cell);
+  }
   return row;
 }
 function rowButton(mark, label, key) {
@@ -293,7 +318,7 @@ async function changeJob(job, action) {
     action === "cancel" &&
     !(await confirmAction(
       "Cancel download?",
-      "XDownload will discard the downloaded part of " + job.name + ".",
+      "FetchX will discard the downloaded part of " + job.name + ".",
       "Cancel download",
     ))
   )
@@ -371,7 +396,9 @@ async function runBulk(id) {
   try {
     if (action === "remove") {
       const { removed } = await post("queue/clear-completed");
-      toast(removed + (removed === 1 ? " download removed" : " downloads removed"));
+      toast(
+        removed + (removed === 1 ? " download removed" : " downloads removed"),
+      );
       await refresh();
       return;
     }
@@ -438,8 +465,11 @@ function renderDetail() {
   }
   if (job.error) rows.push(["Message", job.error]);
   const actions = elem("div", "detail-actions");
-  if (job.source === "YouTube" && job.status === "failed" &&
-      /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(job.url)) {
+  if (
+    job.source === "YouTube" &&
+    job.status === "failed" &&
+    /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(job.url)
+  ) {
     const link = elem("a", "secondary", "Open on YouTube");
     link.href = job.url;
     link.target = "_blank";
@@ -500,16 +530,17 @@ function render() {
   $("paused-total").textContent = jobs.filter(
     (j) => j.status === "paused",
   ).length;
-  $("completed-total").textContent = jobs.filter(
-    (j) => j.status === "completed",
-  ).length;
+  const completed = jobs.filter((j) => j.status === "completed").length;
+  $("completed-total").textContent = completed;
+  $("footer-count").textContent =
+    `${jobs.length} ${jobs.length === 1 ? "file" : "files"} · ${completed} completed`;
   renderBulk();
   if (page === "settings" && !settingsDirty) showSettings();
   $("received").textContent = bytes(jobs.reduce((s, j) => s + j.received, 0));
   $("live-label").textContent = speed
     ? "Receiving data"
     : "Waiting for transfers";
-  $("nav-count").textContent = $("queue-count").textContent = jobs.length;
+  $("queue-count").textContent = jobs.length;
   const adapters = state.adapters || [],
     reachable = adapters.filter((a) => a.hasGateway);
   $("network-summary").replaceChildren(
@@ -546,10 +577,17 @@ function syncQualityField() {
   let youtubeLink = false;
   try {
     const url = new URL($("url").value);
-    const videoPath = url.pathname === "/watch" ? url.searchParams.has("v") :
-      /^\/(shorts|live|embed)\/[^/]+\/?$/.test(url.pathname);
-    youtubeLink = url.protocol === "https:" && (url.hostname === "youtu.be" ||
-      (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname) && videoPath));
+    const videoPath =
+      url.pathname === "/watch"
+        ? url.searchParams.has("v")
+        : /^\/(shorts|live|embed)\/[^/]+\/?$/.test(url.pathname);
+    youtubeLink =
+      url.protocol === "https:" &&
+      (url.hostname === "youtu.be" ||
+        (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(
+          url.hostname,
+        ) &&
+          videoPath));
   } catch {
     // An empty or incomplete link doesn't need a quality control.
   }
@@ -581,49 +619,52 @@ function addDialog() {
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
   const youtubeLink = syncQualityField();
-  const adapters = youtubeLink ? [] : [...$("adapter-options").querySelectorAll(":checked")].map(
-    (x) => x.value,
-  );
+  const adapters = youtubeLink
+    ? []
+    : [...$("adapter-options").querySelectorAll(":checked")].map(
+        (x) => x.value,
+      );
   if (adapters.length > 2) {
     $("form-error").textContent = "Choose up to two adapters.";
     return;
   }
   $("start").disabled = true;
   try {
-    await post("jobs", {
+    const result = await post("jobs", {
       url: $("url").value.trim(),
       filename: $("filename").value.trim() || null,
       destination: $("destination").value.trim() || null,
       adapters,
       quality: youtubeLink ? $("youtube-quality").value : null,
+      compact: true,
     });
     $("add-dialog").close();
     $("search").value = "";
-    setFilter("all");
+    filter = "all";
     go("downloads");
     await refresh();
-    toast("Download added");
+    toast(result.windowError || "Download added");
   } catch (e) {
     $("form-error").textContent = e.message;
   } finally {
     $("start").disabled = false;
   }
 };
-function setFilter(value) {
-  filter = value;
-  document.querySelectorAll("[data-filter]").forEach((b) => {
-    const chosen = b.dataset.filter === value;
-    b.classList.toggle("selected", chosen);
-    b.setAttribute("aria-pressed", chosen);
-  });
-  renderRows();
-}
-document
-  .querySelectorAll("[data-filter]")
-  .forEach((b) => (b.onclick = () => setFilter(b.dataset.filter)));
-document
-  .querySelectorAll("[data-page],[data-go]")
-  .forEach((b) => (b.onclick = () => go(b.dataset.page || b.dataset.go)));
+document.querySelectorAll("[data-filter]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      filter = b.dataset.filter;
+      go("downloads");
+    }),
+);
+document.querySelectorAll("[data-page],[data-go]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      const target = b.dataset.page || b.dataset.go;
+      if (target === "downloads") filter = "all";
+      go(target);
+    }),
+);
 document
   .querySelectorAll(".new-download")
   .forEach((b) => (b.onclick = addDialog));
@@ -680,19 +721,36 @@ document.onkeydown = (e) => {
     $("search").focus();
   }
 };
-document.querySelector(".mobile-nav").onclick = (e) =>
-  e.currentTarget.setAttribute(
-    "aria-expanded",
-    $("sidebar").classList.toggle("shown"),
-  );
-function theme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  $("theme").replaceChildren(icon(dark ? "sun" : "moon"));
-  localStorage.setItem("theme", dark ? "dark" : "light");
+navToggle.onclick = () => {
+  if ($("sidebar").classList.contains("shown")) showNavigation(false);
+  else {
+    showNavigation(true);
+    document.querySelector(".sidebar-close").focus();
+  }
+};
+document.querySelector(".sidebar-close").onclick = () => {
+  showNavigation(false);
+  navToggle.focus();
+};
+narrowWindow.addEventListener("change", () =>
+  showNavigation(!narrowWindow.matches),
+);
+showNavigation(!narrowWindow.matches);
+const themeOptions = document.querySelectorAll('input[name="theme"]');
+function applyAppearance(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem("appearance", value);
+  themeOptions.forEach((choice) => (choice.checked = choice.value === value));
+  $("theme-shortcut").replaceChildren(icon(value === "dark" ? "moon" : "sun"));
 }
-$("theme").onclick = () =>
-  theme(document.documentElement.dataset.theme !== "dark");
-theme(localStorage.getItem("theme") === "dark");
+themeOptions.forEach(
+  (choice) => (choice.onchange = () => applyAppearance(choice.value)),
+);
+$("theme-shortcut").onclick = () =>
+  applyAppearance(
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+  );
+applyAppearance(document.documentElement.dataset.theme);
 $("sort").value = Object.hasOwn(sorts, localStorage.getItem("sort"))
   ? localStorage.getItem("sort")
   : "newest";
@@ -701,7 +759,7 @@ $("sort").onchange = () => {
   renderRows();
 };
 for (const id of Object.keys(bulkActions())) $(id).onclick = () => runBulk(id);
-$("paste-link").onclick = async () => {
+async function pasteLink() {
   try {
     const url = (await navigator.clipboard.readText()).trim();
     $("url").value = url;
@@ -711,6 +769,11 @@ $("paste-link").onclick = async () => {
     $("form-error").textContent = "Use Ctrl+V to paste the link.";
     $("url").focus();
   }
+}
+$("paste-link").onclick = pasteLink;
+$("add-from-clipboard").onclick = () => {
+  addDialog();
+  pasteLink();
 };
 function showSettings() {
   if (settingsDirty) return;
@@ -778,48 +841,23 @@ function drawWave() {
     points.forEach(([x, y], index) =>
       index ? trace.lineTo(x, y) : trace.moveTo(x, y),
     );
-    ctx.strokeStyle = "#ff987d";
+    ctx.strokeStyle = "#8ac1ff";
     ctx.lineWidth = 2;
     ctx.stroke(trace);
     const [x, y] = points.at(-1);
-    ctx.fillStyle = "#ffad96";
+    ctx.fillStyle = "#aaceff";
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
-  const gradient = ctx.createLinearGradient(w * 0.32, h, w, 0);
-  gradient.addColorStop(0, "transparent");
-  gradient.addColorStop(0.32, "#a45564");
-  gradient.addColorStop(0.65, "#ff916f");
-  gradient.addColorStop(0.84, "#f6b7a2");
-  gradient.addColorStop(1, "#ae6778");
-  ctx.strokeStyle = gradient;
-  for (let i = 0; i < 58; i++) {
-    const t = i / 57;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.27, h * (1.06 + t * 0.24));
-    ctx.bezierCurveTo(
-      w * (0.5 + t * 0.15),
-      h * (1.16 - t * 0.48),
-      w * (0.46 + t * 0.17),
-      h * (-0.26 + t * 0.45),
-      w * (0.76 + t * 0.05),
-      h * (0.42 + t * 0.28),
-    );
-    ctx.bezierCurveTo(
-      w * (0.87 + t * 0.08),
-      h * (0.86 - t * 0.64),
-      w * 0.97,
-      h * (0.28 - t * 0.75),
-      w * 1.1,
-      h * (0.17 - t * 0.85),
-    );
-    ctx.stroke();
-  }
 }
 new ResizeObserver(drawWave).observe($("wave"));
-go(new URLSearchParams(location.search).get("setup") === "browser" ? "extension" : "overview");
+go(
+  new URLSearchParams(location.search).get("setup") === "browser"
+    ? "extension"
+    : "downloads",
+);
 (async function poll() {
   await refresh();
   setTimeout(poll, 1200);

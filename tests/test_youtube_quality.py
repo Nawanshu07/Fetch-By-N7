@@ -24,6 +24,41 @@ class QualityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             youtube.format_selector("unsupported", True)
 
+    def test_parallel_tracks_retry_only_interrupted_audio(self):
+        together = threading.Barrier(2, timeout=3)
+        base = "https://fixture.googlevideo.com/videoplayback?"
+        video = youtube.Video(1080, tuple(youtube.Track(base + kind, {}, 4)
+                                           for kind in ("video", "audio")), "fixture")
+        attempts = {"audio": 0, "video": 0}
+        updates = []
+
+        def fetch(request, timeout):
+            kind = request.full_url.split("?")[1]
+            attempts[kind] += 1
+            if attempts[kind] == 1:
+                together.wait()
+            body = b"ab" if kind == "audio" and attempts[kind] == 1 else b"abcd"
+            response = io.BytesIO(body)
+            response.status = 200
+            response.url = request.full_url
+            response.headers = Message()
+            response.headers["Content-Type"] = "application/octet-stream"
+            response.headers["Content-Length"] = "4"
+            return response
+
+        def join(_, picture, sound, output, stop):
+            output.write_bytes(picture.read_bytes() + sound.read_bytes())
+
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(youtube.urllib.request, "urlopen", side_effect=fetch),
+              patch.object(youtube, "mux", side_effect=join)):
+            output = Path(directory) / "out.mp4"
+            youtube.save(video, output, threading.Event(), lambda _, n, total: updates.append((n, total)))
+            self.assertEqual(output.read_bytes(), b"abcdabcd")
+            self.assertEqual(attempts, {"video": 1, "audio": 2})
+            self.assertEqual(updates, sorted(updates))
+            self.assertEqual(updates[-1], (8, 8))
+
     def test_joins_1080p_video_and_audio_without_reencoding(self):
         ffmpeg = youtube.ffmpeg_path()
         if not ffmpeg:
@@ -61,7 +96,7 @@ class QualityTest(unittest.TestCase):
             stages = []
             with patch.object(youtube.urllib.request, "urlopen", side_effect=fetch) as opened:
                 youtube.save(media, output, threading.Event(), lambda stage, *_: stages.append(stage))
-                self.assertEqual([call.args[0].full_url for call in opened.call_args_list], [picture, sound])
+                self.assertCountEqual([call.args[0].full_url for call in opened.call_args_list], [picture, sound])
             self.assertIn("YouTube 1080p · joining audio", stages)
             inspection = subprocess.run([ffmpeg, "-hide_banner", "-i", str(output),
                                          "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"],

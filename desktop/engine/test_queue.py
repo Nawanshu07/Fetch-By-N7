@@ -30,13 +30,15 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             start = int(left)
             end = int(right) if right else end
             status = 206
+            if self.path == "/changed-size":
+                end -= 1
         self.server.requests.append((self.path, requested, self.headers.get("If-Range")))
         self.send_response(status)
         self.send_header("Content-Type", "text/html" if self.path == "/login" else "application/octet-stream")
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("ETag", TAG)
         if status == 206:
-            self.send_header("Content-Range", f"bytes {start}-{end}/{len(DATA)}")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(DATA) - int(self.path == '/changed-size')}")
         self.end_headers()
         try:
             for pos in range(start, end + 1, 8192):
@@ -91,6 +93,17 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(Path(result["path"]).read_bytes(), DATA)
         self.assertTrue(any(r and tag == TAG for _, r, tag in self.server.requests))
 
+    def test_rejects_changed_size_on_resume_even_if_etag_matches(self):
+        url = self.origin + "/changed-size"
+        job = self.manager.add(url, confirmation=True)
+        row = self.manager.row(job)
+        self.manager.part(row).write_bytes(DATA[:8192])
+        self.manager._update(row, etag=TAG, total=len(DATA), final_url=url)
+        self.manager.action(job, "confirm")
+        result = self.wait(job, lambda row: row["status"] == "failed")
+        self.assertIn("inconsistent resume range", result["error"])
+        self.assertFalse(Path(result["path"]).exists())
+
     def test_youtube_rate_limit_stops_additional_lookups(self):
         url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
         process = Mock(returncode=1)
@@ -122,6 +135,27 @@ class QueueTest(unittest.TestCase):
             self.manager.add_browser(dict(request, url=self.origin + "/login", requestId=str(uuid.uuid4())))
         with self.assertRaises(ValueError):
             self.manager.add_browser(dict(request, expiresAt=1, requestId=str(uuid.uuid4())))
+        self.assertEqual(len(self.manager.snapshot()), 1)
+
+    def test_browser_confirmation_starts_only_once_and_decline_releases_stream(self):
+        request = {"url": self.origin + "/plain", "requestId": str(uuid.uuid4()), "filename": "approve.bin"}
+        job = self.manager.add_browser(request, confirmation=True)
+        self.assertEqual(self.manager.add_browser(request, confirmation=True), job)
+        row = self.manager.row(job)
+        self.assertEqual(row["status"], "awaiting_confirmation")
+        self.assertEqual(row["total"], len(DATA))
+        self.assertEqual(row["received"], 0)
+        self.assertFalse(self.manager.part(row).exists())
+        self.manager.action(job, "confirm")
+        self.manager.action(job, "confirm")
+        result = self.wait(job, lambda row: row["status"] == "completed")
+        self.assertEqual(Path(result["path"]).read_bytes(), DATA)
+        self.assertEqual(len(self.server.requests), 1)
+
+        declined = self.manager.add_browser(dict(request, requestId=str(uuid.uuid4())), confirmation=True)
+        response = self.manager.browser_streams[declined]
+        self.manager.action(declined, "reject")
+        self.assertTrue(response.closed)
         self.assertEqual(len(self.manager.snapshot()), 1)
 
     def test_selected_adapter_and_stream_fallback(self):

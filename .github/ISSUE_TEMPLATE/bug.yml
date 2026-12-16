@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a problem with FetchX
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private download links, account details and cookies from reports and screenshots.
+  - type: input
+    id: environment
+    attributes:
+      label: FetchX version, Windows version and browser
+      placeholder: FetchX 0.7.0, Windows 11, Chrome
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Installation or upgrade
+        - Browser capture
+        - Transfer window or queue
+        - Network adapters
+        - Media download
+        - Other
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the site name if relevant and the type of file.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+      description: Include any error message after removing personal information.
+    validations:
+      required: true

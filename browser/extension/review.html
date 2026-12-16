@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>FetchX Download Manager</title>
+<style>
+  :root {color-scheme:dark; background:#242124; color:#faf8fa; font:15px/1.45 "Segoe UI",sans-serif}
+  body {margin:14px 20px}
+  header,footer {display:flex;align-items:center;gap:12px}
+  h1 {font-size:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0}
+  p {font-size:14px;color:#c7c2c7;min-height:40px;margin:8px 0}
+  progress {width:100%;accent-color:#387ef8;height:8px;display:block}
+  [hidden] {display:none}
+  footer {margin-top:10px;justify-content:space-between}
+  button {font:inherit;border:0;padding:7px 18px;border-radius:8px;background:#3b373b;cursor:pointer}
+  #start {background:#265ecd;color:white}
+  button:hover {filter:brightness(1.2)}
+</style>
+<header><img width="32" alt="" src="icons/icon-32.png"><h1>Checking file…</h1></header>
+<p>Checking the browser download…</p>
+<progress hidden></progress>
+<footer><button id="cancel">Cancel</button><button disabled id="start">Download</button></footer>
+<script src="review-window.js"></script>
+</html>

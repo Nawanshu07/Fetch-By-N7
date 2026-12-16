@@ -3,6 +3,7 @@ bin/
 obj/
 /installer/dist/
 /XDownload-Setup-x64.exe
+/FetchX-Setup-x64.exe
 /artifacts/
 *.user
 *.suo

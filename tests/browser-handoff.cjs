@@ -10,7 +10,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const extension = path.resolve(process.env.XDOWNLOAD_TEST_EXTENSION || path.join(__dirname, '../browser/extension'));
-const payload = Buffer.from('XDownload integration fixture\r\n'.repeat(64 * 1024));
+const payload = Buffer.from('FetchX integration fixture\r\n'.repeat(64 * 1024));
 const smallPayload = Buffer.from('quick fixture\n');
 const wave = Buffer.alloc(1644);
 wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4);
@@ -40,7 +40,7 @@ function createFixture(media) {
   return http.createServer(async (request, response) => {
     if (request.url === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html' });
-      response.end(['capture', 'small', 'fallback'].map(name =>
+      response.end(['capture', 'small', 'decline', 'fallback'].map(name =>
         `<a href="/${name}.txt">${name}</a>`).join(' ') +
         '<p style="margin-top:48px"><audio src="/clip.wav" controls></audio></p>' +
         (media.video ? '<p><video width="320" height="180" src="/clip.webm" controls></video></p>' : '') +
@@ -59,9 +59,13 @@ function createFixture(media) {
       response.writeHead(200, {'Content-Type': 'application/vnd.apple.mpegurl'}).end('#EXTM3U');
       return;
     }
-    const match = /^\/(capture|small|fallback)\.txt$/.exec(request.url);
+    const match = /^\/(capture|small|decline|fallback)\.txt$/.exec(request.url);
     if (!match) {
       response.writeHead(404).end();
+      return;
+    }
+    if (match[1] === 'capture' && request.headers.referer !== 'http://' + request.headers.host + '/') {
+      response.writeHead(403).end();
       return;
     }
     const body = match[1] === 'small' ? smallPayload : payload;
@@ -98,7 +102,7 @@ async function verifyCapture(browser, filename) {
       const outcome = await browser.worker.evaluate(() => chrome.storage.local.get('lastOutcome'));
       throw new Error('Browser also saved ' + item.filename + ', ' + JSON.stringify(outcome));
     }
-    return !item && lastOutcome === 'Sent to XDownload Manager';
+    return !item && lastOutcome === 'Sent to FetchX Download Manager';
   });
   await until('the canceled browser file to disappear', async () => (await fs.readdir(browser.downloads)).length === 0);
 }
@@ -175,6 +179,19 @@ async function main() {
       assert.equal(response.status, 200, 'read isolated queue');
       return response.json();
     };
+    async function review(match) {
+      const job = await until('the confirmation to appear', async () =>
+        (await getState()).jobs.find(entry => entry.status === 'awaiting_confirmation' && match(entry)));
+      assert.equal(job.received, 0);
+      assert.equal(await fs.stat(job.path).then(() => true, () => false), false);
+      assert.ok(!(await fs.readdir(managerFiles)).some(name => name.endsWith('.part')));
+      const reviewPage = await until('automatically opened transfer popup', () =>
+        browser.context.pages().find(page => page.url() === `${managerOrigin}/transfer.html?id=${job.id}`));
+      assert.ok(await browser.worker.evaluate(async () =>
+        (await chrome.windows.getAll()).some(w => w.type === 'popup')), 'expected a popup window');
+      await reviewPage.getByText('Download this file?', {exact: true}).waitFor();
+      return {job, reviewPage};
+    }
     const state = await until('native host to start the isolated manager and accept the job', async () => {
       try {
         const state = await getState();
@@ -189,12 +206,47 @@ async function main() {
         throw error;
       }
     });
-    await until('the manager to save the captured file', () => matchingFile(managerFiles, digest(payload)));
     assert.equal(state.jobs.length, 1, 'one queue entry for the click');
     await verifyCapture(browser, 'capture.txt');
-    console.log('PASS clicked attachment -> native host -> persistent queue -> verified file, no browser duplicate');
+    const monitor = await review(entry => entry.name === 'capture.txt');
+    const assertCompact = async page => {
+      await page.setViewportSize({width: 660, height: 310});
+      assert.ok(await page.evaluate(() =>
+        document.documentElement.scrollHeight <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth), 'compact popup must fit without scrolling');
+    };
+    await assertCompact(monitor.reviewPage);
+    const shotDirectory = process.env.XDOWNLOAD_QA_IMAGES;
+    if (shotDirectory) {
+      await fs.mkdir(shotDirectory, {recursive: true});
+      await monitor.reviewPage.screenshot({path: path.join(shotDirectory, 'confirmation.png')});
+    }
+    await monitor.reviewPage.getByRole('button', {name: 'Download', exact: true}).click();
+    await monitor.reviewPage.getByRole('progressbar', {name: 'Download progress'}).waitFor();
+    await assertCompact(monitor.reviewPage);
+    if (shotDirectory) await monitor.reviewPage.screenshot({path: path.join(shotDirectory, 'progress.png')});
+    await monitor.reviewPage.close();
+    await until('the manager to save the captured file', () => matchingFile(managerFiles, digest(payload)));
+    console.log('PASS browser capture waits for approval, shows compact progress, and finishes after the window closes');
+
+    await browser.page.getByRole('link', { name: 'decline', exact: true }).click();
+    await verifyCapture(browser, 'decline.txt');
+    const declined = await review(entry => entry.name === 'decline.txt');
+    await declined.reviewPage.getByRole('button', {name: 'Cancel', exact: true}).click();
+    await until('declined download removed', async () => !(await getState()).jobs.some(entry => entry.id === declined.job.id));
+    assert.equal(await fs.stat(declined.job.path).then(() => true, () => false), false);
+    if (!declined.reviewPage.isClosed()) await declined.reviewPage.close();
+    console.log('PASS declining a captured download leaves no file or queue entry');
+
+    async function approve(match) {
+      const {reviewPage} = await review(match);
+      await reviewPage.getByRole('button', {name: 'Download', exact: true}).click();
+      await reviewPage.getByRole('progressbar', {name: 'Download progress'}).waitFor();
+      await reviewPage.close();
+    }
 
     await browser.page.getByRole('link', { name: 'small', exact: true }).click();
+    await approve(entry => entry.name === 'small.txt');
     await until('the manager to save an instant attachment', () => matchingFile(managerFiles, digest(smallPayload)));
     await verifyCapture(browser, 'small.txt');
     assert.equal((await getState()).jobs.length, 2);
@@ -205,11 +257,12 @@ async function main() {
     assert.deepEqual(errors, [], 'Download handoff must leave Chrome’s extension error log empty');
     console.log('PASS instant small attachment captured exactly once, with no extension runtime errors');
 
-    const mediaButton = browser.page.getByRole('button', { name: 'Download with XDownload', exact: true });
+    const mediaButton = browser.page.getByRole('button', { name: 'Download with FetchX', exact: true });
     await mediaButton.click();
+    await approve(entry => entry.name === 'clip.wav');
     await until('the manager to save the audio file', () => matchingFile(managerFiles, digest(wave)));
     assert.equal((await getState()).jobs.length, 3);
-    assert.equal(await browser.page.getByRole('button', {name: 'Added to XDownload', exact: true}).count(), 1);
+    assert.equal(await browser.page.getByRole('button', {name: 'Added to FetchX', exact: true}).count(), 1);
     console.log('PASS direct audio player button sends matching bytes; playlist has no download button');
 
     media.video = Buffer.from(await browser.page.evaluate(async () => {
@@ -236,7 +289,8 @@ async function main() {
     }));
     assert.ok(media.video.length > 100);
     await browser.page.reload();
-    await browser.page.getByRole('button', {name: 'Download with XDownload', exact: true}).nth(1).click();
+    await browser.page.getByRole('button', {name: 'Download with FetchX', exact: true}).nth(1).click();
+    await approve(entry => entry.name === 'clip.webm');
     await until('the manager to save the video file', () => matchingFile(managerFiles, digest(media.video)));
     assert.equal((await getState()).jobs.length, 4);
     console.log('PASS direct video player button sends matching bytes');
@@ -256,7 +310,8 @@ async function main() {
       await youtube.goto(youtubeUrl, {waitUntil: 'domcontentloaded'});
       const consent = youtube.getByRole('button', {name: 'Reject all', exact: true}).first();
       if (await consent.isVisible()) await consent.click();
-      await youtube.getByRole('button', {name: 'Download with XDownload', exact: true}).first().click({timeout: 20000});
+      await youtube.getByRole('button', {name: 'Download with FetchX', exact: true}).first().click({timeout: 20000});
+      await approve(entry => entry.source === 'YouTube');
       const job = await until('YouTube MP4 to complete', async () => {
         const result = (await getState()).jobs.find(entry => entry.source === 'YouTube');
         if (result?.status === 'failed') throw new Error(result.error);
@@ -276,7 +331,7 @@ async function main() {
           '<video width="420" height="240" controls></video></div>',
       }));
       await youtube.goto(youtubeUrl);
-      const control = youtube.getByRole('button', {name: 'Download with XDownload', exact: true});
+      const control = youtube.getByRole('button', {name: 'Download with FetchX', exact: true});
       await control.waitFor();
       await youtube.evaluate(() => {
         history.pushState(null, '', '/');
@@ -303,6 +358,37 @@ async function main() {
     await popup.reload();
     assert.equal(await quality.inputValue(), '720');
     console.log('PASS YouTube quality selection persists in the extension');
+    async function browserReview() {
+      const page = await until('browser-only confirmation', () =>
+        browser.context.pages().find(p => p.url().includes('/review.html#')));
+      await page.getByRole('button', {name: 'Download'}).waitFor();
+      return page;
+    }
+    await browser.page.evaluate(() => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob(['generated file']));
+      link.download = 'generated.txt';
+      link.click();
+    });
+    const generated = await browserReview();
+    await generated.getByText('generated.txt').waitFor({timeout: 5000});
+    assert.equal(await matchingFile(browser.downloads, digest('generated file')), undefined);
+    await generated.getByRole('button', {name: 'Download'}).click();
+    await generated.getByText('Download complete').waitFor({timeout: 5000});
+    assert.ok(await matchingFile(browser.downloads, digest('generated file')));
+    await generated.close();
+    console.log('PASS browser-generated file waits for confirmation and reports completion');
+    await browser.page.route('**/session.txt', route => route.fulfill({
+      headers: {'Content-Disposition': 'attachment; filename="session.txt"'}, body: 'session only',
+    }));
+    await browser.page.evaluate(() => { location.href = '/session.txt'; });
+    const session = await browserReview();
+    await session.getByText('session.txt').waitFor({timeout: 5000});
+    await session.getByRole('button', {name: 'Cancel'}).click();
+    await until('session download canceled', () => browser.worker.evaluate(async () =>
+      (await chrome.downloads.search({})).some(d => d.url.endsWith('/session.txt') && d.error === 'USER_CANCELED')));
+    assert.equal(await matchingFile(browser.downloads, digest('session only')), undefined);
+    console.log('PASS browser-only session download can be declined');
     await popup.getByRole('switch', { name: /Capture downloads/i }).uncheck();
     await browser.page.getByRole('link', { name: 'fallback', exact: true }).click();
     await until('Chromium to save the attachment with capture turned off',
@@ -324,6 +410,9 @@ async function main() {
     await browser.page.goto(origin);
     const count = (await getState()).jobs.length;
     await browser.page.getByRole('link', { name: 'fallback', exact: true }).click();
+    const offline = await browserReview();
+    await offline.getByText(/Desktop connection unavailable/).waitFor({timeout: 5000});
+    await offline.getByRole('button', {name: 'Download'}).click();
     await until('Chromium to save the original file after a failed handoff',
       () => matchingFile(browser.downloads, digest(payload)));
     assert.equal((await getState()).jobs.length, count, 'failed handoff must not add a queue job');

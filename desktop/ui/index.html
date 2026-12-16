@@ -1,98 +1,232 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>XDownload — Overview</title>
+    <meta name="color-scheme" content="dark light" />
+    <title>FetchX — Downloads</title>
+    <script>
+      try {
+        // Older builds saved their Light default without a user choice.
+        if (localStorage.getItem("appearance") === "light")
+          document.documentElement.dataset.theme = "light";
+      } catch {}
+    </script>
     <link rel="icon" href="/assets/app-icon.ico" />
     <link rel="stylesheet" href="/assets/icons.css" />
     <link rel="stylesheet" href="/app.css" />
+    <script src="/download-format.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
     <a href="#main" class="skip">Skip to workspace</a>
     <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <img src="/assets/app-icon.png" width="35" height="35" alt="" /><span
-          >XDownload</span
+      <div class="sidebar-header">
+        <div class="fetchx-brand">
+          <img src="/assets/fetchx.svg" width="32" height="32" alt="" />
+          <span>Fetch<span>X</span></span>
+        </div>
+        <button
+          class="icon-button sidebar-close"
+          aria-label="Hide navigation"
+          title="Hide navigation"
         >
+          <i aria-hidden="true" class="i-layout-sidebar"></i>
+        </button>
       </div>
       <nav aria-label="Main navigation">
-        <p class="nav-caption">Workspace</p>
-        <button class="nav-link current" data-page="overview">
-          <i aria-hidden="true" class="i-grid-1x2"></i><span>Overview</span>
+        <details class="nav-tree" open>
+          <summary>
+            <i aria-hidden="true" class="i-chevron-right"></i
+            ><i aria-hidden="true" class="i-folder"></i> All downloads
+          </summary>
+          <button
+            class="nav-link current"
+            data-filter="all"
+            aria-current="page"
+          >
+            <i aria-hidden="true" class="i-grid-1x2"></i><span>All files</span>
+          </button>
+          <button class="nav-link" data-filter="application">
+            <i aria-hidden="true" class="i-box-arrow-up-right"></i
+            ><span>Applications</span>
+          </button>
+          <button class="nav-link" data-filter="video">
+            <i aria-hidden="true" class="i-file-earmark-play"></i
+            ><span>Videos</span>
+          </button>
+          <button class="nav-link" data-filter="audio">
+            <i aria-hidden="true" class="i-file-earmark-music"></i
+            ><span>Audio</span>
+          </button>
+          <button class="nav-link" data-filter="archive">
+            <i aria-hidden="true" class="i-file-earmark-zip"></i
+            ><span>Archives</span>
+          </button>
+          <button class="nav-link" data-filter="document">
+            <i aria-hidden="true" class="i-file-earmark-text"></i
+            ><span>Documents</span>
+          </button>
+          <button class="nav-link" data-filter="other">
+            <i aria-hidden="true" class="i-file-earmark"></i><span>Other</span>
+          </button>
+        </details>
+        <button class="nav-link nav-root" data-filter="completed">
+          <i aria-hidden="true" class="i-check-circle"></i
+          ><span>Completed</span>
         </button>
-        <button class="nav-link" data-page="downloads">
-          <i aria-hidden="true" class="i-inboxes"></i><span>Downloads</span
-          ><span class="nav-count" id="nav-count">0</span>
-        </button>
-        <p class="nav-caption second">Manage</p>
-        <button class="nav-link" data-page="connections">
-          <i aria-hidden="true" class="i-diagram-3"></i><span>Connections</span>
-        </button>
-        <button class="nav-link" data-page="extension">
-          <i aria-hidden="true" class="i-puzzle"></i
-          ><span>Browser extension</span>
-        </button>
-        <button class="nav-link" data-page="settings">
-          <i aria-hidden="true" class="i-sliders"></i><span>Settings</span>
-        </button>
+        <details class="nav-tree">
+          <summary>
+            <i aria-hidden="true" class="i-chevron-right"></i
+            ><i aria-hidden="true" class="i-clock"></i> Unfinished
+          </summary>
+          <button class="nav-link" data-filter="unfinished">
+            <i aria-hidden="true" class="i-list"></i><span>All unfinished</span>
+          </button>
+          <button class="nav-link" data-filter="active">
+            <i aria-hidden="true" class="i-arrow-down-circle"></i
+            ><span>Active</span>
+          </button>
+          <button class="nav-link" data-filter="paused">
+            <i aria-hidden="true" class="i-pause-fill"></i><span>Paused</span>
+          </button>
+          <button class="nav-link" data-filter="failed">
+            <i aria-hidden="true" class="i-exclamation-circle"></i
+            ><span>Failed</span>
+          </button>
+        </details>
+        <details class="nav-tree nav-tools">
+          <summary>
+            <i aria-hidden="true" class="i-chevron-right"></i
+            ><i aria-hidden="true" class="i-sliders"></i> Tools
+          </summary>
+          <button class="nav-link" data-page="connections">
+            <i aria-hidden="true" class="i-diagram-3"></i
+            ><span>Connections</span>
+          </button>
+          <button class="nav-link" data-page="extension">
+            <i aria-hidden="true" class="i-puzzle"></i
+            ><span>Browser extension</span>
+          </button>
+        </details>
       </nav>
-      <div class="sidebar-foot">
-        <button class="folder-shortcut" id="open-folder">
-          <span class="square"
-            ><i aria-hidden="true" class="i-folder2-open"></i></span
-          ><span><small>Save location</small><b>Downloads</b></span
-          ><i aria-hidden="true" class="i-arrow-up-right"></i>
-        </button>
-      </div>
     </aside>
     <div class="app">
       <header class="topbar">
         <button
           class="icon-button mobile-nav"
           aria-label="Toggle navigation"
+          aria-controls="sidebar"
           aria-expanded="false"
+          title="Toggle navigation"
         >
           <i aria-hidden="true" class="i-layout-sidebar"></i>
         </button>
-        <span class="crumb"
-          ><i aria-hidden="true" class="i-grid-1x2"></i> Workspace
-          <i aria-hidden="true" class="i-chevron-right"></i>
-          <strong id="crumb-title">Overview</strong></span
-        >
+        <div class="toolbar-group">
+          <button
+            class="icon-button new-download"
+            aria-label="New download"
+            title="New download"
+          >
+            <i aria-hidden="true" class="i-plus-lg"></i>
+          </button>
+          <button
+            class="icon-button"
+            data-go="overview"
+            aria-label="Overview"
+            title="Overview"
+          >
+            <i aria-hidden="true" class="i-layers"></i>
+          </button>
+        </div>
+        <h1 id="page-title">FetchX Download Manager</h1>
         <div class="header-actions">
-          <label class="search"
-            ><i aria-hidden="true" class="i-search"></i
-            ><input
+          <div class="toolbar-group" role="group" aria-label="Queue actions">
+            <button
+              class="icon-button"
+              id="pause-all"
+              aria-label="Pause all"
+              title="Pause all"
+            >
+              <i class="i-pause-fill" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button"
+              id="resume-all"
+              aria-label="Resume all"
+              title="Resume all"
+            >
+              <i class="i-play-fill" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button"
+              id="clear-completed"
+              aria-label="Clear completed"
+              title="Clear completed"
+            >
+              <i class="i-trash3" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button"
+              id="open-folder"
+              aria-label="Open downloads folder"
+              title="Open downloads folder"
+            >
+              <i class="i-folder2-open" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button"
+              id="add-from-clipboard"
+              aria-label="Add from clipboard"
+              title="Add from clipboard"
+            >
+              <i class="i-link-45deg" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button toolbar-wide"
+              data-go="connections"
+              aria-label="Connections"
+              title="Connections"
+            >
+              <i class="i-diagram-3" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button toolbar-wide"
+              data-go="extension"
+              aria-label="Browser extension"
+              title="Browser extension"
+            >
+              <i class="i-puzzle" aria-hidden="true"></i>
+            </button>
+            <button
+              class="icon-button"
+              data-go="settings"
+              aria-label="Settings"
+              title="Settings"
+            >
+              <i class="i-sliders" aria-hidden="true"></i>
+            </button>
+          </div>
+          <button
+            class="icon-button theme-shortcut"
+            id="theme-shortcut"
+            aria-label="Switch appearance"
+            title="Switch appearance"
+          >
+            <i class="i-moon" aria-hidden="true"></i>
+          </button>
+          <label class="search">
+            <i aria-hidden="true" class="i-search"></i>
+            <input
               aria-label="Search downloads"
               id="search"
-              placeholder="Search downloads"
+              placeholder="Search&#8230;"
               type="search"
-            /><kbd>Ctrl K</kbd></label
-          ><button
-            class="icon-button"
-            id="theme"
-            title="Switch appearance"
-            aria-label="Switch appearance"
-          >
-            <i aria-hidden="true" class="i-moon"></i>
-          </button>
+            />
+          </label>
         </div>
       </header>
       <main id="main" tabindex="-1">
-        <div class="page-heading">
-          <div>
-            <h1 id="page-title">Overview</h1>
-            <p id="page-description">
-              Monitor your downloads and internet connections.
-            </p>
-          </div>
-          <button class="primary new-download">
-            <i aria-hidden="true" class="i-plus-lg"></i> New download
-          </button>
-        </div>
         <div id="offline" role="status" hidden>
           The download service is reconnecting…
         </div>
@@ -178,8 +312,8 @@
             </div>
           </div>
         </div>
-        <section class="card queue" id="queue">
-          <div class="queue-title">
+        <section class="card queue" id="queue" aria-label="Download queue">
+          <div class="queue-title" id="queue-title">
             <h2>
               Download queue <span class="count" id="queue-count">0</span>
             </h2>
@@ -187,52 +321,34 @@
               View all <i aria-hidden="true" class="i-arrow-right"></i>
             </button>
           </div>
-          <div class="queue-tools">
-            <div class="tabs" aria-label="Filter queue">
-              <button class="selected" data-filter="all" aria-pressed="true">
-                All files</button
-              ><button data-filter="active" aria-pressed="false">Active</button
-              ><button data-filter="paused" aria-pressed="false">Paused</button
-              ><button data-filter="completed" aria-pressed="false">
-                Completed</button
-              ><button data-filter="failed" aria-pressed="false">Failed</button>
+          <div role="table" aria-label="Files">
+            <div class="table-head row-grid" role="row">
+              <span role="columnheader">File name</span>
+              <span role="columnheader" class="job-size">Size</span>
+              <span role="columnheader" class="status-cell">Status</span>
+              <span role="columnheader" class="job-speed">Speed</span>
+              <span role="columnheader" class="job-eta">Remaining</span>
+              <span role="columnheader" class="job-added">
+                <label class="sort">
+                  <span class="sr-only">Sort downloads</span>
+                  <select id="sort">
+                    <option value="newest">Date added</option>
+                    <option value="oldest">Oldest first</option>
+                    <option value="name">File name</option>
+                    <option value="size">Largest first</option>
+                  </select>
+                </label>
+              </span>
+              <span role="columnheader" class="actions-head"
+                ><span class="sr-only">Actions</span></span
+              >
             </div>
-            <label class="sort"
-              ><span class="sr-only">Sort downloads</span
-              ><i aria-hidden="true" class="i-sliders"></i>
-              <select id="sort">
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-                <option value="name">File name</option>
-                <option value="size">Largest first</option>
-              </select>
-            </label>
+            <div id="job-list" role="rowgroup"></div>
           </div>
-          <div id="bulk-tools" class="bulk-tools">
-            <button class="text-button" id="pause-all">
-              <i class="i-pause-fill" aria-hidden="true"></i> Pause all
-            </button>
-            <button class="text-button" id="resume-all">
-              <i class="i-play-fill" aria-hidden="true"></i> Resume all
-            </button>
-            <button class="text-button" id="clear-completed">
-              <i class="i-trash3" aria-hidden="true"></i> Clear completed
-            </button>
-          </div>
-          <div class="table-head row-grid">
-            <span>File name</span><span>Status</span><span>Size</span
-            ><span>Progress</span><span>Speed / ETA</span
-            ><span class="actions-head">Actions</span>
-          </div>
-          <div id="job-list"></div>
           <div id="empty" class="empty">
-            <div class="empty-art" aria-hidden="true">
-              <div class="sheet back"></div>
-              <div class="sheet middle"></div>
-              <div class="sheet front">
-                <i aria-hidden="true" class="i-arrow-down"></i>
-              </div>
-            </div>
+            <span class="empty-icon"
+              ><i aria-hidden="true" class="i-inboxes"></i
+            ></span>
             <h3 id="empty-title">Your queue is clear</h3>
             <p id="empty-description">
               Add a download link or capture a file from your browser.
@@ -255,22 +371,57 @@
             <i aria-hidden="true" class="i-puzzle"></i>
           </div>
           <h2>Set up browser capture</h2>
-          <p>Load the XDownload extension once in each Chrome or Edge profile where you want to capture downloads.</p>
+          <p>
+            Load the FetchX extension once in each Chrome or Edge profile
+            where you want to capture downloads.
+          </p>
           <ol class="setup">
             <li>
               <b>Open Extensions</b>
               <div class="setup-actions">
-                <button class="secondary" type="button" data-browser="chrome" hidden>Open Chrome Extensions</button>
-                <button class="secondary" type="button" data-browser="edge" hidden>Open Edge Extensions</button>
+                <button
+                  class="secondary"
+                  type="button"
+                  data-browser="chrome"
+                  hidden
+                >
+                  Open Chrome Extensions
+                </button>
+                <button
+                  class="secondary"
+                  type="button"
+                  data-browser="edge"
+                  hidden
+                >
+                  Open Edge Extensions
+                </button>
               </div>
-              <p id="browser-setup-manual" hidden>Enter <code>chrome://extensions</code> in Chrome or <code>edge://extensions</code> in Edge.</p>
+              <p id="browser-setup-manual" hidden>
+                Enter <code>chrome://extensions</code> in Chrome or
+                <code>edge://extensions</code> in Edge.
+              </p>
             </li>
             <li>
               <b>Select the extension folder</b>
-              <p>Turn on Developer mode, choose <strong>Load unpacked</strong>, and paste this folder path into the folder picker.</p>
+              <p>
+                Turn on Developer mode, choose <strong>Load unpacked</strong>,
+                and paste this folder path into the folder picker.
+              </p>
               <div class="setup-actions">
-                <input id="extension-path" aria-label="Extension folder path" readonly placeholder="Locating extension folder…" />
-                <button class="primary" type="button" id="copy-extension-folder" disabled>Copy folder path</button>
+                <input
+                  id="extension-path"
+                  aria-label="Extension folder path"
+                  readonly
+                  placeholder="Locating extension folder…"
+                />
+                <button
+                  class="primary"
+                  type="button"
+                  id="copy-extension-folder"
+                  disabled
+                >
+                  Copy folder path
+                </button>
                 <button class="secondary" type="button" id="extension-folder">
                   <i aria-hidden="true" class="i-folder2-open"></i> Open folder
                 </button>
@@ -278,12 +429,33 @@
             </li>
             <li>
               <b>Check the connection</b>
-              <p>Open XDownload from the browser’s Extensions menu. Look for <strong>Desktop connection ready</strong> and keep <strong>Capture downloads</strong> enabled.</p>
+              <p>
+                Open FetchX from the browser’s Extensions menu. Look for
+                <strong>Desktop connection ready</strong> and keep
+                <strong>Capture downloads</strong> enabled.
+              </p>
             </li>
           </ol>
-          <p class="setup-update"><b>Updating an existing extension?</b> Click <strong>Reload</strong> on the XDownload card, then refresh any open video pages.</p>
+          <p class="setup-update">
+            <b>Updating an existing extension?</b> Click
+            <strong>Reload</strong> on the FetchX card, then refresh any open
+            video pages.
+          </p>
         </section>
         <section class="card extra-page settings-page" id="settings" hidden>
+          <fieldset class="appearance">
+            <legend>Appearance</legend>
+            <div class="theme-options">
+              <label class="theme-option">
+                <input type="radio" name="theme" value="dark" checked />
+                <span><i aria-hidden="true" class="i-moon"></i> Dark</span>
+              </label>
+              <label class="theme-option">
+                <input type="radio" name="theme" value="light" />
+                <span><i aria-hidden="true" class="i-sun"></i> Light</span>
+              </label>
+            </div>
+          </fieldset>
           <div class="section-title">
             <h2>Download defaults</h2>
             <i aria-hidden="true" class="i-sliders"></i>
@@ -317,7 +489,7 @@
           <span
             ><i class="footer-dot"></i
             ><span id="service-status">Connecting</span></span
-          ><span>XDownload Desktop</span>
+          ><span id="footer-count"></span>
         </footer>
       </main>
     </div>

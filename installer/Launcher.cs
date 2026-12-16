@@ -3,6 +3,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyTitle("FetchX Download Manager")]
+[assembly: System.Reflection.AssemblyProduct("FetchX Download Manager")]
+[assembly: System.Reflection.AssemblyVersion("0.7.0.0")]
+
 internal static class Launcher
 {
     [STAThread]
@@ -26,7 +30,7 @@ internal static class Launcher
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "XDownload Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(error.Message, "FetchX Download Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

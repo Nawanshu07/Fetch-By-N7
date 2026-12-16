@@ -26,7 +26,10 @@ async function checkConnection() {
 
 async function showOutcome() {
   const {lastOutcome, lastReason} = await chrome.storage.local.get({lastOutcome: "", lastReason: ""});
-  outcome.textContent = [lastOutcome, lastReason].filter(Boolean).join(" · ");
+  // Older versions stored display strings in the profile.
+  const currentName = text => text.replaceAll("XDownload Manager", "FetchX Download Manager")
+    .replaceAll("XDownload", "FetchX");
+  outcome.textContent = [lastOutcome, lastReason].filter(Boolean).map(currentName).join(" · ");
   outcome.hidden = !lastOutcome;
 }
 

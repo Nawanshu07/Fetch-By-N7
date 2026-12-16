@@ -6,11 +6,11 @@
   const style = new CSSStyleSheet();
   style.replaceSync(`
     button { position:absolute; display:flex; align-items:center; gap:7px; padding:5px 9px 5px 5px;
-      min-height:32px; border:1px solid #5b443d; border-radius:8px; cursor:pointer;
-      background:#221f25; color:#fff5ec; pointer-events:auto; box-shadow:0 2px 10px #0006;
+      min-height:32px; border:1px solid #49618a; border-radius:8px; cursor:pointer;
+      background:#171f32; color:#f8fbff; pointer-events:auto; box-shadow:0 2px 10px #0006;
       font:600 12px/1.35 system-ui,sans-serif; white-space:nowrap; }
-    button:hover { background:#382d31; }
-    button:focus-visible { outline:2px solid #fb764f; outline-offset:2px; }
+    button:hover { background:#233863; }
+    button:focus-visible { outline:2px solid #66baff; outline-offset:2px; }
     button:disabled { cursor:wait; }
     button[hidden] { display:none; }
     img { width:22px; height:22px; }
@@ -89,7 +89,7 @@
     image.src = chrome.runtime.getURL("icons/icon-32.png");
     image.alt = "";
     const label = document.createElement("span");
-    const original = "Download with XDownload";
+    const original = "Download with FetchX";
     label.textContent = original;
     button.append(image, label);
     button.addEventListener("click", async event => {
@@ -103,11 +103,11 @@
           action: "enqueue-media", mediaKind: media.localName, url,
           title: youtubePage(media) ? document.title : undefined,
         });
-        label.textContent = response?.ok ? "Added to XDownload" : "Couldn’t send file";
+        label.textContent = response?.ok ? "Added to FetchX" : "Couldn’t send file";
         button.title = response?.error || "";
       } catch {
         label.textContent = "Reload this page";
-        button.title = "Reload the page after updating XDownload.";
+        button.title = "Reload the page after updating FetchX.";
       }
       setTimeout(() => { label.textContent = original; button.disabled = false; }, 3000);
     });

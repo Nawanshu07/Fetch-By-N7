@@ -52,7 +52,7 @@ def ensure_service():
                 return
         except OSError:
             pass
-    raise RuntimeError("The XDownload desktop service did not start.")
+    raise RuntimeError("The FetchX desktop service did not start.")
 
 
 def browser_executable(browser):
@@ -93,6 +93,18 @@ def show_window(browser_setup=False):
     webbrowser.open(url)
 
 
+def show_transfer(job_id):
+    if os.environ.get("XDOWNLOAD_NO_WINDOW") == "1":
+        return
+    url = ORIGIN + "/transfer.html?" + urllib.parse.urlencode({"id": job_id})
+    for browser in BROWSERS:
+        if executable := browser_executable(browser):
+            launch_browser(executable, "--app=" + url, "--window-size=680,400")
+            return
+    if not webbrowser.open(url):
+        raise RuntimeError("The transfer window could not be opened.")
+
+
 def focus_existing_window():
     user32 = ctypes.windll.user32
     found = []
@@ -106,7 +118,7 @@ def focus_existing_window():
         class_name = ctypes.create_unicode_buffer(128)
         user32.GetWindowTextW(window, title, len(title))
         user32.GetClassNameW(window, class_name, len(class_name))
-        if class_name.value == "Chrome_WidgetWin_1" and title.value.startswith("XDownload — "):
+        if class_name.value == "Chrome_WidgetWin_1" and title.value.startswith("FetchX — "):
             found.append(window)
             return False
         return True
@@ -166,6 +178,16 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             self.send_json({"jobs": manager.snapshot(), "adapters": self.server.adapters,
                             **manager.settings(), "pid": os.getpid()})
             return
+        parts = path.split("/")
+        if len(parts) == 4 and parts[1:3] == ["api", "jobs"]:
+            manager = self.server.manager
+            try:
+                job = manager.public_job(manager.row(parts[-1]))
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, 404)
+                return
+            self.send_json(job)
+            return
         candidate = (UI / (path.lstrip("/") or "index.html")).resolve()
         if not candidate.is_relative_to(UI) or not candidate.is_file():
             self.send_error(404)
@@ -196,10 +218,25 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
             if self.path == "/api/jobs":
                 job = manager.add(payload["url"], payload.get("filename"), payload.get("destination"),
                                   payload.get("adapters"), quality=payload.get("quality"))
-                self.send_json({"id": job, "ok": True}, 201)
+                result = {"id": job, "ok": True}
+                if payload.get("compact") is True:
+                    try:
+                        show_transfer(job)
+                    except (OSError, RuntimeError):
+                        result["windowError"] = "The transfer window could not open. Follow the download in the queue."
+                self.send_json(result, 201)
                 return
-            if self.path == "/api/browser-job":
-                job = manager.add_browser(payload)
+            if self.path in ("/api/browser-confirmation", "/api/browser-job"):
+                if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
+                    self.send_error(403)
+                    return
+                job = manager.add_browser(payload, confirmation=True)
+                try:
+                    if payload.get("browserPopup") is not True:
+                        show_transfer(job)
+                except (OSError, RuntimeError):
+                    manager.action(job, "reject")
+                    raise
                 self.send_json({"id": job, "ok": True}, 201)
                 return
             if self.path == "/api/settings":
@@ -220,7 +257,10 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                     self.send_error(404)
                     return
                 job_id, action = parts[-2:]
-                if action in ("open", "folder"):
+                if action == "show":
+                    manager.row(job_id)
+                    show_transfer(job_id)
+                elif action in ("open", "folder"):
                     row = manager.row(job_id)
                     path = Path(row["path"])
                     if action == "open" and (row["status"] != "completed" or not path.is_file()):

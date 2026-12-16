@@ -1,10 +1,13 @@
 [Setup]
 AppId={{A380739A-A690-47EA-B288-DEA9E3E92B3D}
-AppName=XDownload Manager
-AppVersion=0.6.2
-AppPublisher=XDownload Manager
-DefaultDirName={localappdata}\Programs\XDownload Manager
-DefaultGroupName=XDownload Manager
+AppName=FetchX Download Manager
+AppVersion=0.7.0
+VersionInfoVersion=0.7.0.0
+VersionInfoDescription=FetchX Download Manager Setup
+AppPublisher=FetchX Download Manager
+DefaultDirName={localappdata}\Programs\FetchX Download Manager
+DefaultGroupName=FetchX Download Manager
+UsePreviousGroup=no
 AllowNoIcons=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -14,9 +17,9 @@ WizardStyle=modern
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 SetupIconFile={#Repo}\desktop\ui\assets\app-icon.ico
-UninstallDisplayIcon={app}\XDownload Manager.exe
+UninstallDisplayIcon={app}\FetchX Download Manager.exe
 OutputDir={#Repo}\installer\dist
-OutputBaseFilename=XDownload-Setup-x64
+OutputBaseFilename=FetchX-Setup-x64
 Compression=lzma2/fast
 SolidCompression=yes
 CreateUninstallRegKey=not IsTestMode
@@ -30,17 +33,23 @@ Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\XDownload Manager\XDownload Manager.lnk"; Check: not IsTestMode
+Type: files; Name: "{userprograms}\XDownload Manager\Set up browser capture.lnk"; Check: not IsTestMode
+Type: dirifempty; Name: "{userprograms}\XDownload Manager"; Check: not IsTestMode
+Type: files; Name: "{userdesktop}\XDownload Manager.lnk"; Tasks: desktopicon; Check: not IsTestMode
+
 [Icons]
-Name: "{group}\XDownload Manager"; Filename: "{app}\XDownload Manager.exe"; Check: not IsTestMode
-Name: "{group}\Set up browser capture"; Filename: "{app}\XDownload Manager.exe"; Parameters: "--browser-setup"; Tasks: browser; Check: not IsTestMode
-Name: "{userdesktop}\XDownload Manager"; Filename: "{app}\XDownload Manager.exe"; Tasks: desktopicon; Check: not IsTestMode
+Name: "{group}\FetchX Download Manager"; Filename: "{app}\FetchX Download Manager.exe"; Check: not IsTestMode
+Name: "{group}\Set up browser capture"; Filename: "{app}\FetchX Download Manager.exe"; Parameters: "--browser-setup"; Tasks: browser; Check: not IsTestMode
+Name: "{userdesktop}\FetchX Download Manager"; Filename: "{app}\FetchX Download Manager.exe"; Tasks: desktopicon; Check: not IsTestMode
 
 [Registry]
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.xdownload.manager"; ValueType: string; ValueData: "{app}\com.xdownload.manager.json"; Tasks: browser; Check: not IsTestMode
 Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.xdownload.manager"; ValueType: string; ValueData: "{app}\com.xdownload.manager.json"; Tasks: browser; Check: not IsTestMode
 
 [Run]
-Filename: "{app}\XDownload Manager.exe"; Description: "Open XDownload Manager"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\FetchX Download Manager.exe"; Description: "Open FetchX Download Manager"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "{app}\runtime\python\python.exe"; Parameters: "-B ""{app}\desktop\engine\stop_installed.py"""; Flags: runhidden waituntilterminated skipifdoesntexist
@@ -115,8 +124,8 @@ begin
   end;
 
   Top := Top + ScaleY(34);
-  AddBrowserText(Top, '2. Load the XDownload extension', True);
-  AddBrowserText(Top, 'Turn on Developer mode, choose Load unpacked, and paste this folder path. If XDownload is already loaded from this folder, click Reload on its card.', False);
+  AddBrowserText(Top, '2. Load the FetchX extension', True);
+  AddBrowserText(Top, 'Turn on Developer mode, choose Load unpacked, and paste this folder path. If FetchX is already loaded from this folder, click Reload on its card.', False);
 
   ExtensionPath := TNewEdit.Create(WizardForm);
   ExtensionPath.Parent := BrowserPage.Surface;
@@ -131,7 +140,7 @@ begin
 
   Top := Top + ScaleY(34);
   AddBrowserText(Top, '3. Check the connection', True);
-  AddBrowserText(Top, 'Open XDownload from your browser''s Extensions menu and look for Desktop connection ready. Click Next to finish, or complete these steps later from the Start menu.', False);
+  AddBrowserText(Top, 'Open FetchX from your browser''s Extensions menu and look for Desktop connection ready. Click Next to finish, or complete these steps later from the Start menu.', False);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;

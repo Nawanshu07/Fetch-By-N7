@@ -4,26 +4,30 @@ import struct
 import sys
 import urllib.error
 
-from app import api, ensure_service, show_window
+from app import PORT, api, ensure_service
 
 
 def respond(message):
     action = message.get("action") or message.get("type")
     if action == "ping":
         return {"ok": True, "version": 1}
+    if action == "dismiss":
+        import uuid
+        job = uuid.UUID(message["id"]).hex
+        api(f"/api/jobs/{job}/reject", {})
+        return {"ok": True}
     if action != "enqueue":
         raise ValueError("Unknown request type.")
     ensure_service()
     try:
-        result = api("/api/browser-job", message, timeout=20)
+        result = api("/api/browser-confirmation", message, timeout=20)
     except urllib.error.HTTPError as exc:
-        raise ValueError(json.load(exc).get("error", str(exc))) from exc
-    # The transfer has a durable queue entry even if the window cannot be raised.
-    try:
-        show_window()
-    except OSError:
-        pass
-    return {"ok": True, "accepted": True, "id": result["id"], "requestId": message["requestId"]}
+        try:
+            error = json.load(exc).get("error", str(exc))
+        except ValueError:
+            error = str(exc)
+        raise ValueError(error) from exc
+    return {"ok": True, "accepted": True, "port": PORT, "id": result["id"], "requestId": message["requestId"]}
 
 
 def main():

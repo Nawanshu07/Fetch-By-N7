@@ -1,3 +1,4 @@
+import {reviewBrowserDownload} from "./review.js";
 export const HOST = "com.xdownload.manager";
 const handoffTimeout = 25000;
 
@@ -59,6 +60,8 @@ export function makeRequest(item) {
   if (Number.isSafeInteger(item.totalBytes) && item.totalBytes > 0) {
     request.expectedBytes = item.totalBytes;
   }
+  const referrer = directUrl(item.referrer);
+  if (referrer && new URL(referrer).origin === new URL(url).origin) request.referrer = referrer;
   if (item.mime) request.mime = item.mime;
   return request;
 }
@@ -76,7 +79,7 @@ export function makeEnqueue(url, metadata = {}) {
 export async function enqueue(api, request) {
   const gofileToken = await gofileSession(api, request.url);
   if (gofileToken) request = {...request, gofileToken};
-  const reply = await nativeRequest(api, request);
+  const reply = await nativeRequest(api, {...request, browserPopup: true});
   if (reply?.ok !== true || reply.requestId !== request.requestId || !reply.id) {
     const message = reply?.error || "The desktop app did not accept the file.";
     if (isGofileDownload(request.url) && /HTTP Error (401|403)|browser session/i.test(message)) {
@@ -85,6 +88,22 @@ export async function enqueue(api, request) {
         "GoFile has no active session for this file. Refresh the GoFile page and try again.");
     }
     throw new Error(message);
+  }
+  // Older hosts open their own window. New hosts let the active browser own it.
+  if (reply.port !== undefined) {
+    if (!Number.isInteger(reply.port) || reply.port < 1 || reply.port > 65535 ||
+        !/^[a-f0-9]{32}$/.test(reply.id)) throw new Error("Invalid transfer address.");
+    const url = `http://127.0.0.1:${reply.port}/transfer.html?id=${reply.id}`;
+    try {
+      await api.windows.create({url, type: "popup", focused: true, width: 680, height: 400});
+    } catch {
+      try {
+        await api.tabs.create({url, active: true});
+      } catch (error) {
+        await nativeRequest(api, {action: "dismiss", id: reply.id, expiresAt: Date.now() + 3000}).catch(() => {});
+        throw error;
+      }
+    }
   }
   return reply;
 }
@@ -100,7 +119,7 @@ export function describeFailure(error) {
   }
   if (/standalone audio or video/i.test(message)) return message;
   if (/^(YouTube support needs|Select a YouTube video)/.test(message)) return message;
-  return "XDownload could not start this file. Try opening the desktop app.";
+  return "FetchX could not start this file. Try opening the desktop app.";
 }
 
 export async function handoff(item, api, suggest = () => {}) {
@@ -129,7 +148,11 @@ async function capture(item, api, finishFilename) {
   if (!captureEnabled) return;
   const request = makeRequest(item);
   if (!request) {
-    if (!item.incognito && !item.byExtensionId) {
+    if (item.state === "in_progress" && !item.paused && !item.incognito && !item.byExtensionId &&
+        item.danger === "safe" && /^(blob:|data:)/i.test(item.url)) {
+      const lastOutcome = await reviewBrowserDownload(api, item, finishFilename);
+      await api.storage.local.set({lastOutcome, lastReason: "Browser-generated file"});
+    } else if (!item.incognito && !item.byExtensionId) {
       await api.storage.local.set({lastOutcome: "Continued in the browser",
         lastReason: "Chrome flagged this file or the link could not be handed off."});
     }
@@ -148,10 +171,13 @@ async function capture(item, api, finishFilename) {
     if (canceled?.error === "USER_CANCELED") {
       await api.downloads.erase({id: item.id}).catch(() => {});
     }
-    outcome = "Sent to XDownload Manager";
+    outcome = "Sent to FetchX Download Manager";
   } catch (error) {
-    outcome = accepted ? "Queued in XDownload. Check the browser copy." : "Continued in the browser";
-    if (!accepted) reason = describeFailure(error);
+    outcome = accepted ? "Queued in FetchX. Check the browser copy." : "Continued in the browser";
+    if (!accepted) {
+      reason = describeFailure(error);
+      outcome = await reviewBrowserDownload(api, item, finishFilename, reason);
+    }
   }
   await api.storage.local.set({lastOutcome: outcome, lastReason: reason});
 }

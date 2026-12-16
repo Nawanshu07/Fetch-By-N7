@@ -1,11 +1,59 @@
-XDownload Manager
-=================
+.. image:: browser/extension/icons/icon-128.png
+   :width: 80
+   :alt: FetchX logo
 
-`Download XDownload Manager for Windows (64-bit) <https://github.com/Nawanshu07/XDownload-Manager/releases/latest/download/XDownload-Setup-x64.exe>`_
+FetchX Download Manager
+=======================
 
-1. Open the downloaded ``XDownload-Setup-x64.exe`` and follow the wizard.
-2. For automatic downloads from Chrome or Edge, keep browser capture selected. The wizard shows how to load the extension once in each browser profile.
+Use two internet connections for one download. FetchX splits supported files across two Windows network adapters and shows how much each connection contributes.
 
-`Release notes and downloads <https://github.com/Nawanshu07/XDownload-Manager/releases/latest>`_
+`Download for Windows x64 <https://github.com/Nawanshu07/FetchX-Download-Manager/releases/latest/download/FetchX-Setup-x64.exe>`_  ·  `Release notes and checksums <https://github.com/Nawanshu07/FetchX-Download-Manager/releases/latest>`_  ·  `Report a problem <https://github.com/Nawanshu07/FetchX-Download-Manager/issues/new/choose>`_
 
-XDownload Manager queues downloads, supports pausing and resuming eligible transfers, and can use two internet connections for a single file when the server supports HTTP byte ranges. See ``installer/Build.ps1`` to build the Windows setup from source.
+.. image:: docs/images/queue.png
+   :alt: FetchX in dark mode showing active downloads, a paused archive and completed files
+
+Get started
+-----------
+
+1. Run **FetchX-Setup-x64.exe** on Windows 10 or 11. The installer includes the desktop runtime. No separate Python or .NET installation is required.
+2. To capture downloads from Chrome or Edge, keep **Capture downloads** selected. In the wizard, copy the extension folder path and open your browser's Extensions page.
+3. Enable **Developer mode**, choose **Load unpacked**, and select the copied folder. Open FetchX from the browser toolbar and check for **Desktop connection ready**.
+
+**Upgrading from XDownload?** Run the new installer over your existing copy. Reload the extension on the Extensions page and refresh open media tabs. The existing queue and settings stay in place.
+
+A smaller window for each download
+----------------------------------
+
+Click a file in your browser, review the filename and destination, then choose **Download**. Close the progress window to keep the transfer running in the background. The **Connections** tab shows the bytes received on each adapter.
+
+|transfer| |connections|
+
+.. |transfer| image:: docs/images/transfer.png
+   :width: 48%
+   :alt: Compact window showing speed, remaining time and pause controls
+
+.. |connections| image:: docs/images/connections.png
+   :width: 48%
+   :alt: Wi-Fi and Ethernet contributions to the same download
+
+*Screenshots use sample files and transfer rates.*
+
+Using two connections
+---------------------
+
+In **New download**, paste a direct file link and select up to two adapters under **Connections**. For example, use home Ethernet and a phone tethered over USB with mobile data. Check your data allowance before using a metered connection.
+
+The server must support byte ranges and provide a stable file identifier. FetchX can fall back to a single stream. Two adapters on the same router may share a bandwidth limit. Speed gains depend on the source and available bandwidth.
+
+Browser and media support
+-------------------------
+
+- **Chrome and Edge** can capture eligible HTTP and HTTPS downloads. Files generated in a page or restricted to a browser session can stay in the browser after confirmation.
+- **GoFile** uses the active browser session for supported links. No separate connection step is needed.
+- **Media players** show **Download with FetchX** for supported audio and video. Choose a YouTube quality limit in the extension. FetchX can fetch separate audio and video tracks in parallel and join them into an MP4.
+- **Pause and resume** depend on server support. Segmented and YouTube transfers restart when resumed. Use FetchX only for content you have permission to download.
+
+Development
+-----------
+
+See the `build and contribution guide <CONTRIBUTING.rst>`_ for setup, tests and the project layout. The Windows installer is distributed through `GitHub Releases <https://github.com/Nawanshu07/FetchX-Download-Manager/releases>`_.

@@ -152,7 +152,7 @@ static int ParseCount(string value, int maximum, string option)
 static void PrintUsage()
 {
     Console.WriteLine("""
-        XDownload Windows networking prototype
+        FetchX Windows networking prototype
 
         adapters
         download URL OUTPUT --adapter NAME [--adapter NAME]
