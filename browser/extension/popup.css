@@ -37,7 +37,3 @@ input:checked { background: #2367ed; border-color: #205fe2; }
 input:checked::after { transform: translateX(14px); background: #ffffff; }
 :focus-visible { outline: 2px solid #1759c5; outline-offset: 3px; }
 p { color: #625d64; font-size: 12px; margin: 12px 0 0; }
-select {
-  max-width: 115px; padding: 6px; border-radius: 7px; border: 1px solid #d7cfcd;
-  background: #fff; color: #201d24; font: inherit; font-size: 12px;
-}

@@ -1,8 +1,8 @@
 [Setup]
 AppId={{A380739A-A690-47EA-B288-DEA9E3E92B3D}
 AppName=FetchX Download Manager
-AppVersion=0.7.0
-VersionInfoVersion=0.7.0.0
+AppVersion=0.8.0
+VersionInfoVersion=0.8.0.0
 VersionInfoDescription=FetchX Download Manager Setup
 AppPublisher=FetchX Download Manager
 DefaultDirName={localappdata}\Programs\FetchX Download Manager
@@ -34,6 +34,17 @@ Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+Type: files; Name: "{app}\desktop\engine\youtube.py"
+Type: files; Name: "{app}\browser\extension\media.js"
+Type: files; Name: "{app}\runtime\youtube\yt-dlp.pyz"
+Type: files; Name: "{app}\runtime\youtube\yt-dlp-LICENSE.txt"
+Type: files; Name: "{app}\runtime\youtube\yt-dlp-THIRD-PARTY.txt"
+Type: files; Name: "{app}\runtime\youtube\qjs.exe"
+Type: files; Name: "{app}\runtime\youtube\QuickJS-LICENSE.txt"
+Type: files; Name: "{app}\runtime\youtube\ffmpeg.exe"
+Type: files; Name: "{app}\runtime\youtube\FFmpeg-LICENSE.txt"
+Type: files; Name: "{app}\runtime\youtube\FFmpeg-README.txt"
+Type: dirifempty; Name: "{app}\runtime\youtube"
 Type: files; Name: "{userprograms}\XDownload Manager\XDownload Manager.lnk"; Check: not IsTestMode
 Type: files; Name: "{userprograms}\XDownload Manager\Set up browser capture.lnk"; Check: not IsTestMode
 Type: dirifempty; Name: "{userprograms}\XDownload Manager"; Check: not IsTestMode

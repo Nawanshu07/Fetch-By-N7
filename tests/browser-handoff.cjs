@@ -12,13 +12,6 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const extension = path.resolve(process.env.XDOWNLOAD_TEST_EXTENSION || path.join(__dirname, '../browser/extension'));
 const payload = Buffer.from('FetchX integration fixture\r\n'.repeat(64 * 1024));
 const smallPayload = Buffer.from('quick fixture\n');
-const wave = Buffer.alloc(1644);
-wave.write('RIFF'); wave.writeUInt32LE(wave.length - 8, 4);
-wave.write('WAVEfmt ', 8); wave.writeUInt32LE(16, 16);
-wave.writeUInt16LE(1, 20); wave.writeUInt16LE(1, 22);
-wave.writeUInt32LE(8000, 24); wave.writeUInt32LE(16000, 28);
-wave.writeUInt16LE(2, 32); wave.writeUInt16LE(16, 34);
-wave.write('data', 36); wave.writeUInt32LE(wave.length - 44, 40);
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 async function until(description, check, timeout = 20000) {
@@ -36,27 +29,18 @@ async function listen(server) {
   return server.address().port;
 }
 
-function createFixture(media) {
+function createFixture() {
   return http.createServer(async (request, response) => {
     if (request.url === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html' });
-      response.end(['capture', 'small', 'decline', 'fallback'].map(name =>
-        `<a href="/${name}.txt">${name}</a>`).join(' ') +
-        '<p style="margin-top:48px"><audio src="/clip.wav" controls></audio></p>' +
-        (media.video ? '<p><video width="320" height="180" src="/clip.webm" controls></video></p>' : '') +
-        '<video width="320" height="180" src="/playlist.m3u8" controls></video>');
+      response.end(['capture', 'small', 'decline', 'fallback', 'recording'].map(name =>
+        `<a href="/${name}.txt">${name}</a>`).join(' ') + '<video controls width="320" height="180"></video>');
       return;
     }
-    if (request.url === '/clip.wav') {
-      response.writeHead(200, {'Content-Type': 'audio/wav', 'Content-Length': wave.length}).end(wave);
-      return;
-    }
-    if (request.url === '/clip.webm' && media.video) {
-      response.writeHead(200, {'Content-Type': 'video/webm', 'Content-Length': media.video.length}).end(media.video);
-      return;
-    }
-    if (request.url === '/playlist.m3u8') {
-      response.writeHead(200, {'Content-Type': 'application/vnd.apple.mpegurl'}).end('#EXTM3U');
+    if (request.url === '/recording.txt') {
+      const clip = Buffer.from('ID3 fixture attachment');
+      response.writeHead(200, {'Content-Disposition': 'attachment; filename="recording.mp3"',
+        'Content-Type': 'audio/mpeg', 'Content-Length': clip.length}).end(clip);
       return;
     }
     const match = /^\/(capture|small|decline|fallback)\.txt$/.exec(request.url);
@@ -139,8 +123,7 @@ async function openBrowser(root, name, extensionDir, managerEnvironment) {
 
 async function main() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'xdownload-browser-e2e-'));
-  const media = {};
-  const fixture = createFixture(media);
+  const fixture = createFixture();
   const fixturePort = await listen(fixture);
   const reservation = http.createServer();
   const managerPort = await listen(reservation);
@@ -238,6 +221,13 @@ async function main() {
     if (!declined.reviewPage.isClosed()) await declined.reviewPage.close();
     console.log('PASS declining a captured download leaves no file or queue entry');
 
+    await browser.page.getByRole('link', {name: 'decline', exact: true}).click();
+    const dismissed = await review(entry => entry.name === 'decline.txt');
+    await dismissed.reviewPage.close();
+    await until('closed confirmation removed', async () =>
+      !(await getState()).jobs.some(entry => entry.id === dismissed.job.id));
+    console.log('PASS closing a pending prompt releases the download');
+
     async function approve(match) {
       const {reviewPage} = await review(match);
       await reviewPage.getByRole('button', {name: 'Download', exact: true}).click();
@@ -257,107 +247,18 @@ async function main() {
     assert.deepEqual(errors, [], 'Download handoff must leave Chrome’s extension error log empty');
     console.log('PASS instant small attachment captured exactly once, with no extension runtime errors');
 
-    const mediaButton = browser.page.getByRole('button', { name: 'Download with FetchX', exact: true });
-    await mediaButton.click();
-    await approve(entry => entry.name === 'clip.wav');
-    await until('the manager to save the audio file', () => matchingFile(managerFiles, digest(wave)));
-    assert.equal((await getState()).jobs.length, 3);
-    assert.equal(await browser.page.getByRole('button', {name: 'Added to FetchX', exact: true}).count(), 1);
-    console.log('PASS direct audio player button sends matching bytes; playlist has no download button');
-
-    media.video = Buffer.from(await browser.page.evaluate(async () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 32;
-      canvas.height = 32;
-      const context = canvas.getContext('2d');
-      context.fillRect(0, 0, 32, 32);
-      const stream = canvas.captureStream(20);
-      const recorder = new MediaRecorder(stream, {mimeType: 'video/webm'});
-      const chunks = [];
-      recorder.ondataavailable = event => chunks.push(event.data);
-      const stopped = new Promise(resolve => { recorder.onstop = resolve; });
-      recorder.start();
-      for (let index = 0; index < 4; index++) {
-        context.fillStyle = index % 2 ? 'red' : 'green';
-        context.fillRect(0, 0, 32, 32);
-        await new Promise(resolve => setTimeout(resolve, 75));
-      }
-      recorder.stop();
-      await stopped;
-      stream.getTracks().forEach(track => track.stop());
-      return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
-    }));
-    assert.ok(media.video.length > 100);
-    await browser.page.reload();
-    await browser.page.getByRole('button', {name: 'Download with FetchX', exact: true}).nth(1).click();
-    await approve(entry => entry.name === 'clip.webm');
-    await until('the manager to save the video file', () => matchingFile(managerFiles, digest(media.video)));
-    assert.equal((await getState()).jobs.length, 4);
-    console.log('PASS direct video player button sends matching bytes');
-
-    let countBeforeFallback = 4;
-    const youtubeUrl = process.env.XDOWNLOAD_TEST_YOUTUBE;
-    if (youtubeUrl) {
-      const youtube = await browser.context.newPage();
-      if (process.env.XDOWNLOAD_TEST_YOUTUBE_FIXTURE === '1') {
-        await youtube.route(youtubeUrl, route => route.fulfill({
-          contentType: 'text/html',
-          body: '<title>YouTube handoff fixture - YouTube</title>' +
-            '<div id="movie_player" style="width:640px;height:360px">' +
-            '<video style="width:100%;height:100%;background:#151524" controls></video></div>',
-        }));
-      }
-      await youtube.goto(youtubeUrl, {waitUntil: 'domcontentloaded'});
-      const consent = youtube.getByRole('button', {name: 'Reject all', exact: true}).first();
-      if (await consent.isVisible()) await consent.click();
-      await youtube.getByRole('button', {name: 'Download with FetchX', exact: true}).first().click({timeout: 20000});
-      await approve(entry => entry.source === 'YouTube');
-      const job = await until('YouTube MP4 to complete', async () => {
-        const result = (await getState()).jobs.find(entry => entry.source === 'YouTube');
-        if (result?.status === 'failed') throw new Error(result.error);
-        return result?.status === 'completed' && result;
-      }, 90000);
-      assert.ok(job.name.endsWith('.mp4'));
-      assert.ok(job.received > 16384);
-      const file = await fs.open(job.path, 'r');
-      const header = Buffer.alloc(12);
-      try { await file.read(header); } finally { await file.close(); }
-      assert.equal(header.toString('ascii', 4, 8), 'ftyp');
-      assert.equal((await getState()).jobs.length, ++countBeforeFallback);
-      console.log('PASS YouTube player button saved a real MP4 in the desktop queue');
-      await youtube.route(youtubeUrl, route => route.fulfill({
-        contentType: 'text/html',
-        body: '<title>YouTube navigation fixture</title><div id="movie_player">' +
-          '<video width="420" height="240" controls></video></div>',
-      }));
-      await youtube.goto(youtubeUrl);
-      const control = youtube.getByRole('button', {name: 'Download with FetchX', exact: true});
-      await control.waitFor();
-      await youtube.evaluate(() => {
-        history.pushState(null, '', '/');
-        document.dispatchEvent(new Event('yt-navigate-finish'));
-      });
-      await control.waitFor({state: 'hidden'});
-      const id = new URL(youtubeUrl).searchParams.get('v');
-      await youtube.evaluate(video => {
-        history.pushState(null, '', '/shorts/' + video);
-        document.dispatchEvent(new Event('yt-navigate-finish'));
-      }, id);
-      await control.waitFor();
-      console.log('PASS YouTube button follows in-page navigation');
-      await youtube.close();
-    }
-
+    assert.equal(await browser.page.getByRole('button', {name: 'Download with FetchX'}).count(), 0);
+    await browser.page.getByRole('link', {name: 'recording', exact: true}).click();
+    await approve(entry => entry.name === 'recording.mp3');
+    await until('audio attachment transfer', async () =>
+      (await getState()).jobs.some(entry => entry.name === 'recording.mp3' && entry.status === 'completed'));
+    assert.equal(await fs.readFile(path.join(managerFiles, 'recording.mp3'), 'utf8'), 'ID3 fixture attachment');
+    const countBeforeFallback = 3;
     const popup = await browser.context.newPage();
     await popup.goto(new URL('popup.html', browser.worker.url()).href);
-    const quality = popup.getByRole('combobox', { name: /YouTube quality/ });
-    assert.equal(await quality.inputValue(), '1080');
-    await quality.selectOption('720');
-    await until('the YouTube quality preference to save', () =>
-      browser.worker.evaluate(async () => (await chrome.storage.local.get('youtubeQuality')).youtubeQuality === '720'));
-    await popup.reload();
-    assert.equal(await quality.inputValue(), '720');
-    console.log('PASS YouTube quality selection persists in the extension');
+    assert.equal(await popup.getByRole('switch').count(), 1);
+    assert.equal(await popup.getByRole('combobox').count(), 0);
+    console.log('PASS capture-only extension leaves players alone');
     async function browserReview() {
       const page = await until('browser-only confirmation', () =>
         browser.context.pages().find(p => p.url().includes('/review.html#')));

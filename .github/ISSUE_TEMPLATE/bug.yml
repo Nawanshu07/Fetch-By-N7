@@ -21,7 +21,6 @@ body:
         - Browser capture
         - Transfer window or queue
         - Network adapters
-        - Media download
         - Other
   - type: textarea
     id: steps

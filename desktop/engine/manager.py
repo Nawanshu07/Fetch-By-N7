@@ -14,12 +14,11 @@ import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
-import youtube
 
 
 ROOT = Path(__file__).resolve().parents[2]
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-HEADERS = {"User-Agent": "FetchX/0.7", "Accept-Encoding": "identity"}
+HEADERS = {"User-Agent": "FetchX/0.8", "Accept-Encoding": "identity"}
 
 
 def url_checked(value):
@@ -122,9 +121,7 @@ class DownloadManager:
                 id TEXT PRIMARY KEY, request_id TEXT UNIQUE, url TEXT, name TEXT, path TEXT COLLATE NOCASE UNIQUE,
                 status TEXT, total INTEGER DEFAULT 0, received INTEGER DEFAULT 0, speed REAL DEFAULT 0,
                 error TEXT DEFAULT '', source TEXT, created REAL, adapters TEXT, per_adapter TEXT DEFAULT '{}',
-                mode TEXT DEFAULT '', etag TEXT, final_url TEXT, quality TEXT)""")
-            if "quality" not in {column["name"] for column in db.execute("PRAGMA table_info(jobs)")}:
-                db.execute("ALTER TABLE jobs ADD COLUMN quality TEXT")
+                mode TEXT DEFAULT '', etag TEXT, final_url TEXT)""")
             db.execute("""CREATE TABLE IF NOT EXISTS preferences (
                 singleton INTEGER PRIMARY KEY CHECK (singleton=1), folder TEXT NOT NULL, parallel INTEGER NOT NULL)""")
             saved = db.execute("SELECT folder, parallel FROM preferences WHERE singleton=1").fetchone()
@@ -197,19 +194,8 @@ class DownloadManager:
             if expires is not None and time.time() * 1000 >= expires:
                 raise ValueError("The browser handoff expired.")
         check_deadline()
-        if payload.get("kind") == "youtube":
-            if not youtube.video_id(url):
-                raise ValueError("Select a YouTube video to download.")
-            with self.lock:
-                check_deadline()
-                previous = self.find_request(key)
-                if previous:
-                    return previous["id"]
-                job = self.add(url, payload.get("filename"), request_id=key, quality=payload.get("quality"),
-                               confirmation=confirmation)
-                if confirmation:
-                    self.confirmation_deadlines[job] = time.monotonic() + self.CONFIRMATION_TIMEOUT
-                return job
+        if payload.get("kind") or payload.get("mediaKind"):
+            raise ValueError("Update the extension and use the website's download button.")
         # The verified response itself is consumed by the download worker. Opening a
         # separate probe can spend a one-time URL or start two identical transfers.
         gofile_token = payload.get("gofileToken")
@@ -220,15 +206,6 @@ class DownloadManager:
                 raise ValueError("The server did not provide a complete download.")
             mime = response.headers.get_content_type()
             original = (payload.get("mime") or "").split(";", 1)[0].lower()
-            media_kind = payload.get("mediaKind")
-            if media_kind and not (
-                media_kind in ("audio", "video") and
-                (mime.startswith(media_kind + "/") or
-                 mime in ("application/octet-stream", "application/ogg")) and
-                "mpegurl" not in mime and
-                not urllib.parse.urlsplit(response.url).path.lower().endswith((".m3u8", ".mpd"))
-            ):
-                raise ValueError("This player needs a standalone audio or video file.")
             if mime in ("text/html", "application/xhtml+xml") and mime != original:
                 raise ValueError("This download requires the browser session.")
             expected = payload.get("expectedBytes")
@@ -254,7 +231,7 @@ class DownloadManager:
             if response is not None:
                 response.close()
 
-    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None, quality=None,
+    def add(self, url, filename=None, destination=None, adapters=None, source="Desktop", request_id=None,
             *, confirmation=False, total=0):
         url = url_checked(url)
         if adapters is None:
@@ -263,20 +240,12 @@ class DownloadManager:
                 or not all(isinstance(a, str) and a and len(a) <= 256 for a in adapters)
                 or len(set(adapters)) != len(adapters)):
             raise ValueError("Choose up to two different adapters.")
-        video = youtube.video_id(url) if source == "Desktop" else None
-        if video:
-            if adapters:
-                raise ValueError("YouTube downloads use the default connection.")
-            quality = youtube.DEFAULT_QUALITY if quality is None else quality
-            if not isinstance(quality, str) or quality not in youtube.QUALITIES:
-                raise ValueError("Choose a supported YouTube quality.")
-            youtube.tools()
-            source = "YouTube"
-            url = youtube.watch_url(video)
-            name = safe_name(re.sub(r"\.mp4$", "", filename or f"YouTube-{video}", flags=re.I))[:176] + ".mp4"
-        else:
-            quality = None
-            name = safe_name(filename or urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]))
+        target = urllib.parse.urlsplit(url)
+        if source == "Desktop" and (target.hostname == "youtu.be" or
+                ((target.hostname == "youtube.com" or target.hostname.endswith(".youtube.com"))
+                 and target.path.split("/")[1] in {"watch", "shorts", "live", "embed"})):
+            raise ValueError("Enter a direct file link instead of a video page.")
+        name = safe_name(filename or urllib.parse.unquote(target.path.rsplit("/", 1)[-1]))
         folder = Path(destination or self.folder).expanduser()
         if not folder.is_absolute() or not folder.is_dir():
             raise ValueError("Choose an existing destination folder.")
@@ -294,10 +263,10 @@ class DownloadManager:
                 number += 1
             job_id = uuid.uuid4().hex
             status = "awaiting_confirmation" if confirmation else "queued"
-            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,quality,total)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,total)
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
                        (job_id, request_id, url, path.name, str(path), status, source, time.time(),
-                        json.dumps(adapters), quality, total))
+                        json.dumps(adapters), total))
         if not confirmation:
             self.wake.set()
         return job_id
@@ -311,6 +280,12 @@ class DownloadManager:
 
     def start(self):
         with self.db() as db:
+            # Old player jobs cannot be resumed as ordinary HTTP downloads.
+            db.execute("""UPDATE jobs SET status='unsupported', speed=0, mode='',
+                       error='This player download is no longer supported. Remove it from the queue.'
+                       WHERE source='YouTube' AND status NOT IN ('completed','removing','awaiting_confirmation')""")
+            for row in db.execute("SELECT * FROM jobs WHERE status='removing'").fetchall():
+                self._finish_removal(db, row)
             # Unconfirmed requests lose their verified response when the service exits.
             db.execute("DELETE FROM jobs WHERE status='awaiting_confirmation'")
             for row in db.execute("SELECT * FROM jobs WHERE status='publishing'").fetchall():
@@ -344,6 +319,14 @@ class DownloadManager:
         with self.db() as db:
             return db.execute("DELETE FROM jobs WHERE status='completed'").rowcount
 
+    def _finish_removal(self, db, row):
+        try:
+            self.part(row).unlink(missing_ok=True)
+        except OSError as exc:
+            db.execute("UPDATE jobs SET status='failed',speed=0,error=? WHERE id=?", (str(exc), row["id"]))
+        else:
+            db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
+
     def action(self, job_id, action):
         with self.lock:
             row = self.row(job_id)
@@ -357,10 +340,12 @@ class DownloadManager:
                 elif action in ("remove", "reject"):
                     if action == "reject" and status != "awaiting_confirmation":
                         return
-                    if status in ("downloading", "publishing") or job_id in self.active:
-                        raise ValueError("Pause the download before removing it.")
-                    self.part(row).unlink(missing_ok=True)
-                    db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+                    if job_id in self.active:
+                        # Let the worker close its file handle before removing the partial on Windows.
+                        db.execute("UPDATE jobs SET status='removing',speed=0 WHERE id=?", (job_id,))
+                        self.active[job_id].set()
+                    else:
+                        self._finish_removal(db, row)
                 else:
                     allowed = {"pause": ("queued", "downloading"), "resume": ("paused", "failed", "canceled"),
                                "cancel": ("queued", "downloading", "paused", "failed")}
@@ -402,9 +387,7 @@ class DownloadManager:
                 self.wake.clear()
                 continue
             try:
-                if row["source"] == "YouTube":
-                    self._youtube(row, event)
-                elif json.loads(row["adapters"]):
+                if json.loads(row["adapters"]):
                     self._segmented(row, event)
                 else:
                     self._stream(row, event)
@@ -426,13 +409,14 @@ class DownloadManager:
             except Exception as exc:
                 with self.lock:
                     if not event.is_set():
-                        extra = {"mode": exc.stage} if isinstance(exc, youtube.DownloadError) else {}
-                        self._update(row, status="failed", error=str(exc) or "Transfer interrupted.", speed=0, **extra)
+                        self._update(row, status="failed", error=str(exc) or "Transfer interrupted.", speed=0)
             finally:
                 with self.lock:
                     self.active.pop(row["id"], None)
                     with self.db() as db:
                         current = db.execute("SELECT status FROM jobs WHERE id=?", (row["id"],)).fetchone()
+                        if current and current["status"] == "removing":
+                            self._finish_removal(db, row)
                     if current and current["status"] == "canceled":
                         self.part(row).unlink(missing_ok=True)
                         self._update(row, received=0, per_adapter="{}")
@@ -441,41 +425,6 @@ class DownloadManager:
         with self.db() as db:
             db.execute("UPDATE jobs SET " + ",".join(f"{k}=?" for k in fields) + " WHERE id=?",
                        (*fields.values(), row["id"]))
-
-    def _youtube(self, row, event):
-        if event.is_set():
-            raise Stopped()
-        self._update(row, mode="Finding YouTube quality", received=0, total=0, speed=0, per_adapter="{}")
-        media = youtube.resolve(row["url"], event, row["quality"] or youtube.DEFAULT_QUALITY)
-        if event.is_set():
-            raise Stopped()
-        last_time = time.monotonic()
-        last_bytes = 0
-        mode = ""
-
-        def progress(stage, received, total):
-            nonlocal last_time, last_bytes, mode
-            now = time.monotonic()
-            interval = now - last_time
-            if mode != stage or interval >= 0.25:
-                speed = (received - last_bytes) / interval if interval >= 0.25 and mode == stage else 0
-                self._update(row, mode=stage, received=received, total=total, speed=speed,
-                             per_adapter=json.dumps({"Default connection": received}))
-                mode, last_time, last_bytes = stage, now, received
-
-        try:
-            youtube.save(media, self.part(row), event, progress)
-            self._update(row, mode=media.label, speed=0,
-                         per_adapter=json.dumps({"Default connection": self.part(row).stat().st_size}))
-            return
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            if isinstance(error, urllib.error.HTTPError) and error.code == 429:
-                youtube.defer_requests()
-                raise youtube.rate_limited() from error
-            if isinstance(error, urllib.error.HTTPError) and error.code in (401, 403):
-                raise youtube.DownloadError("YouTube access required",
-                                            "YouTube refused this stream. Open it in YouTube to check the download options.") from error
-            raise ValueError("The YouTube transfer was interrupted. Retry from the queue.") from error
 
     def _stream(self, row, event):
         partial = self.part(row)

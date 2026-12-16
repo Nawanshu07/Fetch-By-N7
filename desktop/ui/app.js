@@ -25,6 +25,7 @@ let state = { jobs: [], adapters: [], downloadFolder: "", parallel: 2 },
   page = "downloads",
   filter = "all",
   selected = null,
+  detailId = null,
   lastRows = "",
   toastTimer,
   refreshVersion = 0,
@@ -74,6 +75,8 @@ function toast(message) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3500);
 }
 function go(target) {
+  if (selected) lastRows = "";
+  selected = null;
   page = target;
   for (const id of ["overview", "connections", "extension", "settings"])
     $(id).hidden = id !== page;
@@ -144,16 +147,7 @@ const rowActions = {
 };
 function statusBadge(job) {
   const mark = elem("span", "status " + job.status);
-  const cause =
-    job.status === "failed" && job.source === "YouTube"
-      ? {
-          "YouTube rate limit": "Rate limited",
-          "YouTube access required": "Access required",
-          "YouTube format unavailable": "Format unavailable",
-        }[job.mode]
-      : null;
-  mark.textContent = cause || statusNames[job.status] || job.status;
-  if (cause) mark.title = job.error;
+  mark.textContent = statusNames[job.status] || job.status;
   return mark;
 }
 function fileAppearance(name) {
@@ -178,7 +172,7 @@ function showJob(id) {
     changeJob(job, "show");
     return;
   }
-  selected = id;
+  detailId = id;
   renderDetail();
   $("detail-dialog").showModal();
 }
@@ -197,6 +191,8 @@ function renderRows() {
   );
   jobs.sort(sorts[sort] || sorts.newest);
   if (page === "overview") jobs = jobs.slice(0, 6);
+  if (!jobs.some(job => job.id === selected)) selected = null;
+  renderBulk();
   const signature = JSON.stringify([jobs, selection, query, [...pending]]);
   if (signature === lastRows) return;
   lastRows = signature;
@@ -229,7 +225,24 @@ function renderJob(job) {
   name.type = "button";
   name.dataset.focusKey = job.id + "-name";
   name.title = job.name;
-  name.onclick = () => showJob(job.id);
+  row.setAttribute("aria-selected", String(selected === job.id));
+  row.ondblclick = (event) => {
+    if (!event.target.closest(".row-actions")) showJob(job.id);
+  };
+  row.onclick = (event) => {
+    if (event.target.closest(".row-actions")) return;
+    selected = job.id;
+    for (const item of $("job-list").children)
+      item.setAttribute("aria-selected", String(item === row));
+    renderBulk();
+    document.querySelector('.job-row[aria-selected="true"] .job-name')?.focus({preventScroll: true});
+  };
+  name.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      showJob(job.id);
+    }
+  };
   const [suffix, color] = fileAppearance(job.name);
   const tile = elem("span", "file-icon " + color),
     title = elem("span");
@@ -323,12 +336,21 @@ async function changeJob(job, action) {
     ))
   )
     return;
+  if (action === "remove" && !(await confirmAction(
+    "Remove " + job.name + "?",
+    job.status === "completed" ? "Remove this entry from the queue. The saved file stays on disk."
+      : "Stop this download and discard any partial file.",
+    "Remove",
+  ))) return;
   pending.add(job.id);
   renderRows();
   try {
     await post("jobs/" + encodeURIComponent(job.id) + "/" + action);
-    if (action === "remove" && $("detail-dialog").open)
-      $("detail-dialog").close();
+    if (action === "remove") {
+      lastRows = "";
+      if (selected === job.id) selected = null;
+      if ($("detail-dialog").open) $("detail-dialog").close();
+    }
     await refresh();
   } catch (error) {
     toast(error.message);
@@ -371,12 +393,34 @@ function bulkActions() {
     ],
   };
 }
+const selectedActions = {
+  "pause-all": ["pause", "Pause", "Pause all"],
+  "resume-all": ["resume", "Resume", "Resume all"],
+  "clear-completed": ["remove", "Remove", "Clear completed"],
+};
+function selectedJob() {
+  return state.jobs.find(job => job.id === selected);
+}
 function renderBulk() {
-  for (const [id, [, jobs]] of Object.entries(bulkActions()))
-    $(id).disabled = bulkBusy || !jobs.length;
+  const job = selectedJob();
+  const groups = bulkActions();
+  for (const [id, [action, label, fallback]] of Object.entries(selectedActions)) {
+    const button = $(id);
+    const retry = action === "resume" && ["failed", "canceled"].includes(job?.status);
+    const targets = groups[id][1];
+    const eligible = job ? action === "remove" || retry || targets.includes(job) : targets.length;
+    button.disabled = bulkBusy || !eligible || pending.has(job?.id) || job?.status === "removing";
+    button.title = job ? (retry ? "Retry" : label) + " selected download" : fallback;
+    button.setAttribute("aria-label", button.title);
+  }
+  const folder = $("open-folder");
+  folder.title = job ? "Open folder for " + job.name : "Open downloads folder";
+  folder.setAttribute("aria-label", folder.title);
 }
 async function runBulk(id) {
   if (bulkBusy) return;
+  const job = selectedJob();
+  if (job) return changeJob(job, selectedActions[id][0]);
   const [action, jobs] = bulkActions()[id];
   const ready = jobs.filter((job) => !pending.has(job.id));
   if (!ready.length) return;
@@ -430,7 +474,7 @@ async function runBulk(id) {
   }
 }
 function renderDetail() {
-  const job = state.jobs.find((j) => j.id === selected);
+  const job = state.jobs.find((j) => j.id === detailId);
   if (!job) {
     $("detail-dialog").close();
     return;
@@ -465,20 +509,10 @@ function renderDetail() {
   }
   if (job.error) rows.push(["Message", job.error]);
   const actions = elem("div", "detail-actions");
-  if (
-    job.source === "YouTube" &&
-    job.status === "failed" &&
-    /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(job.url)
-  ) {
-    const link = elem("a", "secondary", "Open on YouTube");
-    link.href = job.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    actions.append(link);
-  }
   const commands = {
     queued: ["pause", "cancel"],
     downloading: ["pause", "cancel"],
+    unsupported: ["remove"],
     paused: ["resume", "cancel", "remove"],
     completed: ["open", "folder", "remove"],
     failed: ["resume", "remove"],
@@ -534,7 +568,6 @@ function render() {
   $("completed-total").textContent = completed;
   $("footer-count").textContent =
     `${jobs.length} ${jobs.length === 1 ? "file" : "files"} · ${completed} completed`;
-  renderBulk();
   if (page === "settings" && !settingsDirty) showSettings();
   $("received").textContent = bytes(jobs.reduce((s, j) => s + j.received, 0));
   $("live-label").textContent = speed
@@ -549,7 +582,7 @@ function render() {
   if (!reachable.length)
     $("network-summary").append(elem("p", "", "System default connection"));
   $("adapter-list").replaceChildren(...adapters.map(adapterRow));
-  $("open-folder").title = state.downloadFolder;
+
   renderRows();
   if ($("detail-dialog").open) renderDetail();
 }
@@ -573,32 +606,8 @@ async function refresh() {
     $("service-status").textContent = "Reconnecting";
   }
 }
-function syncQualityField() {
-  let youtubeLink = false;
-  try {
-    const url = new URL($("url").value);
-    const videoPath =
-      url.pathname === "/watch"
-        ? url.searchParams.has("v")
-        : /^\/(shorts|live|embed)\/[^/]+\/?$/.test(url.pathname);
-    youtubeLink =
-      url.protocol === "https:" &&
-      (url.hostname === "youtu.be" ||
-        (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(
-          url.hostname,
-        ) &&
-          videoPath));
-  } catch {
-    // An empty or incomplete link doesn't need a quality control.
-  }
-  $("youtube-quality-field").hidden = !youtubeLink;
-  $("connection-field").hidden = youtubeLink;
-  return youtubeLink;
-}
-$("url").addEventListener("input", syncQualityField);
 function addDialog() {
   $("add-form").reset();
-  syncQualityField();
   $("form-error").textContent = "";
   $("destination").placeholder = state.downloadFolder || "Downloads";
   $("adapter-options").replaceChildren(
@@ -618,12 +627,7 @@ function addDialog() {
 }
 $("add-form").onsubmit = async (event) => {
   event.preventDefault();
-  const youtubeLink = syncQualityField();
-  const adapters = youtubeLink
-    ? []
-    : [...$("adapter-options").querySelectorAll(":checked")].map(
-        (x) => x.value,
-      );
+  const adapters = [...$("adapter-options").querySelectorAll(":checked")].map(x => x.value);
   if (adapters.length > 2) {
     $("form-error").textContent = "Choose up to two adapters.";
     return;
@@ -635,7 +639,6 @@ $("add-form").onsubmit = async (event) => {
       filename: $("filename").value.trim() || null,
       destination: $("destination").value.trim() || null,
       adapters,
-      quality: youtubeLink ? $("youtube-quality").value : null,
       compact: true,
     });
     $("add-dialog").close();
@@ -672,10 +675,15 @@ document
   .querySelectorAll(".close")
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
 for (const [id, path] of [
-  ["open-folder", "download-folder"],
+
   ["extension-folder", "extension-folder"],
 ])
   $(id).onclick = () => post(path).catch((e) => toast(e.message));
+$("open-folder").onclick = () => {
+  const job = selectedJob();
+  if (job) return changeJob(job, "folder");
+  post("download-folder").catch(error => toast(error.message));
+};
 async function loadExtensionSetup() {
   try {
     const response = await fetch("/api/extension-setup");
@@ -712,6 +720,20 @@ $("copy-extension-folder").onclick = async () => {
 };
 $("search").oninput = () => go("downloads");
 document.onkeydown = (e) => {
+  if (selected && !document.querySelector("dialog[open]") &&
+      !e.target.closest("input, textarea, select, [contenteditable]")) {
+    if (e.key === "Delete" && !e.repeat) {
+      e.preventDefault();
+      $("clear-completed").click();
+      return;
+    }
+    if (e.key === "Escape") {
+      selected = null;
+      lastRows = "";
+      renderRows();
+      return;
+    }
+  }
   if (
     (e.ctrlKey || e.metaKey) &&
     e.key.toLowerCase() === "k" &&
@@ -763,7 +785,6 @@ async function pasteLink() {
   try {
     const url = (await navigator.clipboard.readText()).trim();
     $("url").value = url;
-    syncQualityField();
     $("url").focus();
   } catch {
     $("form-error").textContent = "Use Ctrl+V to paste the link.";

@@ -671,6 +671,10 @@ h2 {
 .job-row:focus-within {
   background: var(--hover);
 }
+.job-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  box-shadow: inset 3px 0 var(--accent);
+}
 .job-file,
 .job-name > span:last-child {
   min-width: 0;

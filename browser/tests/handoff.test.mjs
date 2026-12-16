@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {handoff, makeRequest, youtubeVideo} from "../extension/handoff.js";
+import {handoff, makeRequest} from "../extension/handoff.js";
 
 const item = {
   state: "in_progress", danger: "safe", id: 9,
@@ -134,44 +134,5 @@ test("automatically reads the GoFile cookie only for a supported transfer", asyn
     await handoff({...item, finalUrl: url}, api);
     assert.equal(checked, expected);
     assert.equal(api.events.at(-1), "Sent to FetchX Download Manager");
-  }
-});
-
-test("resolves YouTube watch, shared, and Shorts links to the same video", () => {
-  const normal = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
-  for (const url of [normal + "&list=example", "https://youtu.be/aqz-KE-bpKQ?t=4",
-    "https://m.youtube.com/shorts/aqz-KE-bpKQ"]) {
-    assert.equal(youtubeVideo(url), normal);
-  }
-  for (const url of ["https://www.youtube.com/playlist?list=example", "https://youtube.com.example/watch?v=aqz-KE-bpKQ",
-    "https://www.youtube.com/watch?v=invalid", "blob:https://www.youtube.com/example"]) {
-    assert.equal(youtubeVideo(url), null);
-  }
-});
-
-test("the YouTube context menu submits a video job instead of its HTML page", async () => {
-  const watch = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
-  const api = browser(true, (request) => {
-    assert.equal(request.kind, "youtube");
-    assert.equal(request.url, watch);
-    assert.equal(request.filename, "Video title");
-    assert.equal(request.quality, "2160");
-    return {ok: true, requestId: request.requestId, id: "job"};
-  });
-  const done = new Promise((resolve) => api.action = {setBadgeText: resolve});
-  api.downloads.onDeterminingFilename = event();
-  api.storage.local.get = async () => ({youtubeQuality: "2160"});
-  api.runtime.onMessage = event();
-  api.runtime.onInstalled = event();
-  let click;
-  api.contextMenus = {onClicked: {addListener: (listener) => click = listener}};
-  globalThis.chrome = api;
-  try {
-    await import("../extension/worker.js");
-    click({menuItemId: "xdownload-youtube", pageUrl: watch}, {id: 9, url: watch, title: "Video title - YouTube"});
-    const result = await done;
-    assert.equal(result.text, "OK");
-  } finally {
-    delete globalThis.chrome;
   }
 });

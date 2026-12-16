@@ -36,6 +36,8 @@ const statusNames = {
   completed: "Completed",
   failed: "Failed",
   canceled: "Canceled",
+  unsupported: "Unsupported",
+  removing: "Removing…",
 };
 function eta(job) {
   if (job.speed <= 0 || job.total <= job.received) return "";

@@ -217,7 +217,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                 return
             if self.path == "/api/jobs":
                 job = manager.add(payload["url"], payload.get("filename"), payload.get("destination"),
-                                  payload.get("adapters"), quality=payload.get("quality"))
+                                  payload.get("adapters"))
                 result = {"id": job, "ok": True}
                 if payload.get("compact") is True:
                     try:

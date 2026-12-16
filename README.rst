@@ -19,7 +19,7 @@ Get started
 2. To capture downloads from Chrome or Edge, keep **Capture downloads** selected. In the wizard, copy the extension folder path and open your browser's Extensions page.
 3. Enable **Developer mode**, choose **Load unpacked**, and select the copied folder. Open FetchX from the browser toolbar and check for **Desktop connection ready**.
 
-**Upgrading from XDownload?** Run the new installer over your existing copy. Reload the extension on the Extensions page and refresh open media tabs. The existing queue and settings stay in place.
+**Upgrading from XDownload?** Run the new installer over your existing copy. Reload the extension on the Extensions page and refresh open tabs. The existing queue and settings stay in place.
 
 A smaller window for each download
 ----------------------------------
@@ -45,15 +45,27 @@ In **New download**, paste a direct file link and select up to two adapters unde
 
 The server must support byte ranges and provide a stable file identifier. FetchX can fall back to a single stream. Two adapters on the same router may share a bandwidth limit. Speed gains depend on the source and available bandwidth.
 
-Browser and media support
+Browser download support
 -------------------------
 
 - **Chrome and Edge** can capture eligible HTTP and HTTPS downloads. Files generated in a page or restricted to a browser session can stay in the browser after confirmation.
 - **GoFile** uses the active browser session for supported links. No separate connection step is needed.
-- **Media players** show **Download with FetchX** for supported audio and video. Choose a YouTube quality limit in the extension. FetchX can fetch separate audio and video tracks in parallel and join them into an MP4.
-- **Pause and resume** depend on server support. Segmented and YouTube transfers restart when resumed. Use FetchX only for content you have permission to download.
+- **Audio and video files** work through a site's ordinary download action. FetchX does not add player overlays or extract streams.
+- **Pause and resume** depend on server support. Segmented transfers restart when resumed.
+
+Queue controls
+--------------
+
+Click a row to select a download. The toolbar can pause, resume, remove or open the containing folder for that entry. Double-click a row or use the three-dot button for details. Press **Escape** to return to bulk controls.
+
+Press **Delete** or click the trash icon to remove a selected entry. FetchX asks first. Removing an unfinished job discards its partial file. Completed files stay on disk. With no selection, the trash button clears completed history.
 
 Development
 -----------
 
 See the `build and contribution guide <CONTRIBUTING.rst>`_ for setup, tests and the project layout. The Windows installer is distributed through `GitHub Releases <https://github.com/Nawanshu07/FetchX-Download-Manager/releases>`_.
+
+License
+-------
+
+FetchX is distributed under the `MIT License <LICENSE>`_. Third-party components retain their respective licenses.

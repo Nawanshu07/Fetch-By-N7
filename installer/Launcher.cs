@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("FetchX Download Manager")]
 [assembly: System.Reflection.AssemblyProduct("FetchX Download Manager")]
-[assembly: System.Reflection.AssemblyVersion("0.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.8.0.0")]
 
 internal static class Launcher
 {

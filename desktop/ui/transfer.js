@@ -83,12 +83,6 @@ function render() {
       ? "Starts again"
       : "—";
   $("source").textContent = job.source;
-  $("quality").textContent =
-    job.quality === "best"
-      ? "Best available"
-      : job.quality
-        ? job.quality + "p"
-        : "—";
   $("mode").textContent =
     job.mode || (job.status === "queued" ? "Waiting for a transfer slot" : "");
   $("confirmation").hidden = !pending;

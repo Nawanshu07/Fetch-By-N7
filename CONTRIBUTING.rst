@@ -28,9 +28,8 @@ Run the tests
 
    node --test browser/tests/handoff.test.mjs
    python -m unittest discover -s desktop/engine
-   python -m unittest discover -s tests
 
-The media merge test needs FFmpeg. The desktop and browser integration suites use Playwright with Chromium. The browser suite also needs the registered FetchX native host. Run browser tests on a development machine with the matching installer.
+The desktop and browser integration suites use Playwright with Chromium. The browser suite also needs the registered FetchX native host. Run browser tests on a development machine with the matching installer.
 
 .. code-block:: powershell
 
@@ -48,7 +47,7 @@ Project layout
 - **prototype** contains the .NET range downloader and adapter selection.
 - **installer** contains the Windows launcher, icon generator and Inno Setup wizard.
 
-For a packaged build, install Inno Setup 6 and run ``.\installer\Build.ps1``. The build downloads the bundled runtime and media tools and writes ``FetchX-Setup-x64.exe`` to the repository root and ``installer/dist``. After changing the SVG, regenerate the icon files with ``node installer/Generate-Icons.cjs``.
+For a packaged build, install Inno Setup 6 and run ``.\installer\Build.ps1``. The build downloads the bundled Python runtime and writes ``FetchX-Setup-x64.exe`` to the repository root and ``installer/dist``. After changing the SVG, regenerate the icon files with ``node installer/Generate-Icons.cjs``.
 
 Before submitting a change
 --------------------------
