@@ -7,7 +7,7 @@ Fetch by N7 Download Manager
 
 Use two internet connections for one download. Fetch by N7 splits supported files across two Windows network adapters and shows how much each connection contributes.
 
-`Download for Windows x64 <https://github.com/Nawanshu07/FetchN7-Download-Manager/releases/latest/download/FetchN7-Setup-x64.exe>`_  ·  `Release notes and checksums <https://github.com/Nawanshu07/FetchN7-Download-Manager/releases/latest>`_  ·  `Report a problem <https://github.com/Nawanshu07/FetchN7-Download-Manager/issues/new/choose>`_
+`Download for Windows x64 <https://github.com/Nawanshu07/Fetch-By-N7/releases/latest/download/FetchN7-Setup-x64.exe>`_  ·  `Release notes and checksums <https://github.com/Nawanshu07/Fetch-By-N7/releases/latest>`_  ·  `Report a problem <https://github.com/Nawanshu07/Fetch-By-N7/issues/new/choose>`_
 
 .. image:: docs/images/queue.png
    :alt: Fetch by N7 in dark mode showing active downloads, a paused archive and completed files
@@ -63,7 +63,7 @@ Press **Delete** or click the trash icon to remove a selected entry. Fetch by N7
 Development
 -----------
 
-See the `build and contribution guide <CONTRIBUTING.rst>`_ for setup, tests and the project layout. The Windows installer is distributed through `GitHub Releases <https://github.com/Nawanshu07/FetchN7-Download-Manager/releases>`_.
+See the `build and contribution guide <CONTRIBUTING.rst>`_ for setup, tests and the project layout. The Windows installer is distributed through `GitHub Releases <https://github.com/Nawanshu07/Fetch-By-N7/releases>`_.
 
 License
 -------
