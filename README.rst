@@ -1,5 +1,5 @@
-.. image:: browser/extension/icons/icon-128.png
-   :width: 80
+.. image:: docs/images/fetch-logo.png
+   :width: 96
    :alt: Fetch by N7 logo
 
 Fetch by N7 Download Manager
