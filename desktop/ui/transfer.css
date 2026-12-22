@@ -149,3 +149,13 @@
 #cancel {
   margin-right: auto;
 }
+
+#auto-links-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#auto-links { accent-color: var(--accent); }

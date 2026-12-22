@@ -46,6 +46,34 @@ internal sealed class BoundAdapter
         return adapter;
     }
 
+    internal static void PrintBrowserLinks()
+    {
+        var links = new List<object>();
+        foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (network.OperationalStatus != OperationalStatus.Up) continue;
+            var adapter = new BoundAdapter(network);
+            var wifi = network.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+            var usb = network.NetworkInterfaceType == NetworkInterfaceType.Ethernet &&
+                System.Text.RegularExpressions.Regex.IsMatch(network.Description,
+                    @"Remote NDIS|RNDIS|USB (?:tether|NCM|Internet Sharing)|Apple Mobile Device Ethernet|Android.*USB",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if ((!wifi && !usb) || !adapter.properties.GatewayAddresses.Any(g =>
+                !g.Address.Equals(IPAddress.Any) && !g.Address.Equals(IPAddress.IPv6Any))) continue;
+            foreach (var item in adapter.properties.UnicastAddresses)
+            {
+                var address = item.Address;
+                if (address.IsIPv6LinkLocal || IPAddress.IsLoopback(address) ||
+                    address.ToString().StartsWith("169.254.")) continue;
+                var index = address.AddressFamily == AddressFamily.InterNetwork
+                    ? adapter.ipv4Index : adapter.ipv6Index;
+                if (index > 0) links.Add(new { name = network.Name, kind = wifi ? "wifi" : "usb",
+                    address = address.ToString(), index });
+            }
+        }
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(links));
+    }
+
     internal static void PrintAvailable()
     {
         foreach (var network in NetworkInterface.GetAllNetworkInterfaces().OrderBy(item => item.Name))

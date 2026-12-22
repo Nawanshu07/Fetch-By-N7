@@ -27,6 +27,11 @@ static async Task<int> RunAsync(string[] args)
 
     try
     {
+        if (args is ["browser-links"])
+        {
+            BoundAdapter.PrintBrowserLinks();
+            return 0;
+        }
         if (args is ["adapters"])
         {
             BoundAdapter.PrintAvailable();
@@ -152,7 +157,7 @@ static int ParseCount(string value, int maximum, string option)
 static void PrintUsage()
 {
     Console.WriteLine("""
-        FetchX Windows networking prototype
+        Fetch by N7 Windows networking prototype
 
         adapters
         download URL OUTPUT --adapter NAME [--adapter NAME]

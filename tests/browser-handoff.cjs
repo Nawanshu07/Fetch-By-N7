@@ -10,7 +10,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const extension = path.resolve(process.env.XDOWNLOAD_TEST_EXTENSION || path.join(__dirname, '../browser/extension'));
-const payload = Buffer.from('FetchX integration fixture\r\n'.repeat(64 * 1024));
+const payload = Buffer.from('Fetch by N7 integration fixture\r\n'.repeat(64 * 1024));
 const smallPayload = Buffer.from('quick fixture\n');
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
@@ -86,7 +86,7 @@ async function verifyCapture(browser, filename) {
       const outcome = await browser.worker.evaluate(() => chrome.storage.local.get('lastOutcome'));
       throw new Error('Browser also saved ' + item.filename + ', ' + JSON.stringify(outcome));
     }
-    return !item && lastOutcome === 'Sent to FetchX Download Manager';
+    return !item && lastOutcome === 'Sent to Fetch by N7 Download Manager';
   });
   await until('the canceled browser file to disappear', async () => (await fs.readdir(browser.downloads)).length === 0);
 }
@@ -199,6 +199,8 @@ async function main() {
         document.documentElement.scrollWidth <= innerWidth), 'compact popup must fit without scrolling');
     };
     await assertCompact(monitor.reviewPage);
+    assert.ok(await monitor.reviewPage.locator('#auto-links').isChecked(), 'auto links default on');
+    assert.ok(await monitor.reviewPage.locator('#auto-links').isVisible(), 'mobile data opt-out visible');
     const shotDirectory = process.env.XDOWNLOAD_QA_IMAGES;
     if (shotDirectory) {
       await fs.mkdir(shotDirectory, {recursive: true});
@@ -208,6 +210,9 @@ async function main() {
     await monitor.reviewPage.getByRole('progressbar', {name: 'Download progress'}).waitFor();
     await assertCompact(monitor.reviewPage);
     if (shotDirectory) await monitor.reviewPage.screenshot({path: path.join(shotDirectory, 'progress.png')});
+    await monitor.reviewPage.getByRole('button', {name: 'Connections', exact: true}).click();
+    await monitor.reviewPage.locator('#link-status').filter({hasText: /Single stream|Completed/}).waitFor();
+    await assertCompact(monitor.reviewPage);
     await monitor.reviewPage.close();
     await until('the manager to save the captured file', () => matchingFile(managerFiles, digest(payload)));
     console.log('PASS browser capture waits for approval, shows compact progress, and finishes after the window closes');
@@ -247,7 +252,7 @@ async function main() {
     assert.deepEqual(errors, [], 'Download handoff must leave Chrome’s extension error log empty');
     console.log('PASS instant small attachment captured exactly once, with no extension runtime errors');
 
-    assert.equal(await browser.page.getByRole('button', {name: 'Download with FetchX'}).count(), 0);
+    assert.equal(await browser.page.getByRole('button', {name: 'Download with Fetch by N7'}).count(), 0);
     await browser.page.getByRole('link', {name: 'recording', exact: true}).click();
     await approve(entry => entry.name === 'recording.mp3');
     await until('audio attachment transfer', async () =>

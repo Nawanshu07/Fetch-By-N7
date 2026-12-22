@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
-  <title>FetchX</title>
+  <title>FetchN7</title>
   <defs>
     <linearGradient id="blue" x1=".15" y1="0" x2=".85" y2="1">
       <stop stop-color="#369aff"/><stop offset=".48" stop-color="#1462f1"/><stop offset="1" stop-color="#2731bb"/>
@@ -12,6 +12,6 @@
   </defs>
   <rect width="128" height="128" rx="31" fill="url(#blue)"/>
   <rect x="1" y="1" width="126" height="126" rx="30" fill="none" stroke="white" stroke-opacity=".16" stroke-width="2"/>
-  <path fill="url(#aqua)" d="M17 101 88 30Q92 26 98 26H113L42 97Q38 101 32 101Z"/>
-  <path fill="white" d="M16 26H36Q42 26 46 30L88 72V57L105 74V97Q105 101 101 101H76L59 84H74Z"/>
+  <path fill="white" d="M25 26H103V40L70 82L55 71L77 44H25Z"/>
+  <path fill="url(#aqua)" d="M42 57L61 76L80 57L93 70L65 98Q61 102 57 98L29 70Z"/>
 </svg>

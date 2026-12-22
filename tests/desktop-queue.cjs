@@ -33,7 +33,7 @@ async function main() {
   const port = await listen(reserve);
   await new Promise(resolve => reserve.close(resolve));
   const base = 'http://127.0.0.1:' + port;
-  const data = Buffer.from('FetchX queue verification.\r\n'.repeat(128 * 1024));
+  const data = Buffer.from('Fetch by N7 queue verification.\r\n'.repeat(128 * 1024));
   let release = false;
   let allowRetry = false;
   const fixture = http.createServer(async (req, res) => {
@@ -81,7 +81,7 @@ async function main() {
     page.on('pageerror', error => browserErrors.push(error.message));
     await page.goto(base);
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-    assert.equal(await page.getByRole('heading', { name: 'FetchX Download Manager', exact: true }).count(), 1);
+    assert.equal(await page.getByRole('heading', { name: 'Fetch by N7 Download Manager', exact: true }).count(), 1);
     assert.ok(await page.evaluate(async () => {
       await document.fonts.ready;
       return [...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded');

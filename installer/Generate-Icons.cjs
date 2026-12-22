@@ -1,4 +1,4 @@
-/* Run with Node and Playwright Chromium to regenerate all FetchX icons from the master vector. */
+/* Run with Node and Playwright Chromium to regenerate all Fetch icons from the approved master image. */
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -8,7 +8,7 @@ async function generate() {
   const browser = await chromium.launch({channel: 'chromium', headless: true});
   try {
     const page = await browser.newPage();
-    const svg = fs.readFileSync(path.join(assets, 'fetchx.svg'), 'utf8');
+    const master = fs.readFileSync(path.join(assets, 'fetch-logo-master.png')).toString('base64');
     const sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
     const header = Buffer.alloc(6 + 16 * sizes.length);
     header.writeUInt16LE(1, 2);
@@ -16,17 +16,18 @@ async function generate() {
     const frames = [header];
     let offset = header.length;
     for (const size of [...sizes, 512]) {
-      const data = await page.evaluate(async ({svg, size}) => {
+      const data = await page.evaluate(async ({master, size}) => {
         const image = new Image();
-        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        image.src = 'data:image/png;base64,' + master;
         await image.decode();
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = size;
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(image, 0, 0, size, size);
+        const crop = Math.min(image.width, image.height);
+        ctx.drawImage(image, (image.width - crop) / 2, (image.height - crop) / 2, crop, crop, 0, 0, size, size);
         return canvas.toDataURL().split(',')[1];
-      }, {svg, size});
+      }, {master, size});
       const png = Buffer.from(data, 'base64');
       if ([16, 32, 48, 128].includes(size)) fs.writeFileSync(path.join(icons, 'icon-' + size + '.png'), png);
       if (size === 512) {

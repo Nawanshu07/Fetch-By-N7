@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FetchX Download Manager",
-  "version": "0.8.0",
-  "description": "Send browser downloads to FetchX Download Manager on Windows.",
+  "name": "Fetch by N7 Download Manager",
+  "version": "0.9.1",
+  "description": "Send browser downloads to Fetch by N7 Download Manager on Windows.",
   "minimum_chrome_version": "102",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA67iSBx4T8B42Zfgn/5NUol1bCIF0bz1QEucJ3tNq5cqOZRzJUU+1EWzrP6db17I0ibHSuAHc7HXthw9Z/cjWjMpmwUm3k0FoEaX5/NAKz1qFH8ChLyZ4EuBKwEPqoGmcT67+hsTbQ3KI9qVi4boV/smIRPj99m7m3VuTQJAaZIa0f3xRXAvDgOueJeL+KtyzCs1SBK/nBLPte6quI1xv2twy9XLgntJOns2Y3ughw/CV1bhQLWMbFPXKUKmiuglW4XhcOBWz+Jtw9gmVIeRFqvorzq+V5LjzidMZp9QTKQIg6JGXD2HUBXSGYRr47us5E64XvaDnmCb9ZvkDE76J0wIDAQAB",
   "permissions": ["downloads", "nativeMessaging", "storage", "cookies"],
@@ -19,7 +19,7 @@
   },
   "action": {
     "default_icon": {"16": "icons/icon-16.png", "32": "icons/icon-32.png"},
-    "default_title": "FetchX Download Manager",
+    "default_title": "Fetch by N7 Download Manager",
     "default_popup": "popup.html"
   }
 }

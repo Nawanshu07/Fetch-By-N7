@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with FetchX
+description: Report a problem with Fetch by N7
 title: "[Bug] "
 body:
   - type: markdown
@@ -8,8 +8,8 @@ body:
   - type: input
     id: environment
     attributes:
-      label: FetchX version, Windows version and browser
-      placeholder: FetchX 0.7.0, Windows 11, Chrome
+      label: Fetch by N7 version, Windows version and browser
+      placeholder: Fetch by N7 0.7.0, Windows 11, Chrome
     validations:
       required: true
   - type: dropdown

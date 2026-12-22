@@ -133,14 +133,23 @@ p {
   justify-content: space-between;
   padding: 0 3px;
 }
-.fetchx-brand {
+.fetchn7-brand {
   display: flex;
   align-items: center;
   gap: 9px;
   font: 760 21px/1 Inter, "Segoe UI", sans-serif;
   letter-spacing: -1px;
 }
-.fetchx-brand span span { color: var(--deep); }
+.fetchn7-brand .brand-mark {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  background: var(--ink);
+  mask-image: url(/assets/sidebar-logo-mask.png);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-mode: luminance;
+}
 .sidebar nav {
   overflow-y: auto;
   min-height: 0;

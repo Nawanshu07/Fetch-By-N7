@@ -52,7 +52,7 @@ def ensure_service():
                 return
         except OSError:
             pass
-    raise RuntimeError("The FetchX desktop service did not start.")
+    raise RuntimeError("The Fetch by N7 desktop service did not start.")
 
 
 def browser_executable(browser):
@@ -85,7 +85,7 @@ def show_window(browser_setup=False):
         return
     if not browser_setup and os.name == "nt" and focus_existing_window():
         return
-    url = ORIGIN + ("/?setup=browser" if browser_setup else "/")
+    url = ORIGIN + ("/?setup=browser" if browser_setup else "/?brand=fetchn7")
     for browser in BROWSERS:
         if executable := browser_executable(browser):
             launch_browser(executable, "--app=" + url, "--window-size=1380,860")
@@ -118,7 +118,7 @@ def focus_existing_window():
         class_name = ctypes.create_unicode_buffer(128)
         user32.GetWindowTextW(window, title, len(title))
         user32.GetClassNameW(window, class_name, len(class_name))
-        if class_name.value == "Chrome_WidgetWin_1" and title.value.startswith("FetchX — "):
+        if class_name.value == "Chrome_WidgetWin_1" and title.value.startswith("Fetch by N7 — "):
             found.append(window)
             return False
         return True
@@ -188,11 +188,13 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                 return
             self.send_json(job)
             return
+        if path in ("/favicon.ico", "/fetchn7.ico"):
+            path = "/assets/app-icon.ico"
         candidate = (UI / (path.lstrip("/") or "index.html")).resolve()
         if not candidate.is_relative_to(UI) or not candidate.is_file():
             self.send_error(404)
             return
-        mime = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+        mime = {".ico": "image/x-icon", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
                 ".woff2": "font/woff2"}.get(candidate.suffix) or mimetypes.guess_type(str(candidate))[0]
         self.send_data(candidate.read_bytes(), mime or "application/octet-stream")
 
@@ -267,7 +269,7 @@ class DesktopHandler(http.server.BaseHTTPRequestHandler):
                         raise ValueError("The completed file is unavailable.")
                     os.startfile(path if action == "open" else path.parent)
                 else:
-                    manager.action(job_id, action)
+                    manager.action(job_id, action, auto_links=payload.get("autoLinks", True) is True)
             self.send_json({"ok": True})
         except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
             self.send_json({"error": str(exc)}, 400)

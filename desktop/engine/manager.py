@@ -1,4 +1,5 @@
 """Durable local queue and transfer workers for the Windows desktop app."""
+import browser_transfer
 import contextlib
 import json
 import ntpath
@@ -18,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-HEADERS = {"User-Agent": "FetchX/0.8", "Accept-Encoding": "identity"}
+HEADERS = {"User-Agent": "FetchN7/0.9", "Accept-Encoding": "identity"}
 
 
 def url_checked(value):
@@ -32,7 +33,7 @@ def url_checked(value):
     return urllib.parse.urlunsplit(url._replace(fragment=""))
 
 
-def open_download(url, headers, timeout, gofile_token=None, referrer=None):
+def download_request(url, headers, gofile_token=None, referrer=None):
     request = urllib.request.Request(url, headers=headers)
     if referrer:
         source = urllib.parse.urlsplit(url_checked(referrer))
@@ -50,6 +51,11 @@ def open_download(url, headers, timeout, gofile_token=None, referrer=None):
             raise ValueError("Invalid GoFile session request.")
         # urllib only copies regular headers to redirected requests.
         request.add_unredirected_header("Cookie", "accountToken=" + gofile_token)
+    return request
+
+
+def open_download(url, headers, timeout, gofile_token=None, referrer=None):
+    request = download_request(url, headers, gofile_token, referrer)
     response = urllib.request.urlopen(request, timeout=timeout)
     if gofile_token is not None and response.url != url:
         response.close()
@@ -93,6 +99,14 @@ def available_adapters():
     return sorted(result, key=lambda a: not a["hasGateway"])
 
 
+def browser_links():
+    try:
+        return json.loads(subprocess.check_output([*cli(), "browser-links"], timeout=5,
+                                                  creationflags=QUIET, stderr=subprocess.DEVNULL))
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return []
+
+
 class Stopped(Exception):
     pass
 
@@ -114,6 +128,7 @@ class DownloadManager:
         self.active = {}
         self.browser_streams = {}
         self.gofile_sessions = {}
+        self.referrers = {}
         self.confirmation_deadlines = {}
         self.threads = []
         with self.db() as db:
@@ -122,6 +137,8 @@ class DownloadManager:
                 status TEXT, total INTEGER DEFAULT 0, received INTEGER DEFAULT 0, speed REAL DEFAULT 0,
                 error TEXT DEFAULT '', source TEXT, created REAL, adapters TEXT, per_adapter TEXT DEFAULT '{}',
                 mode TEXT DEFAULT '', etag TEXT, final_url TEXT)""")
+            if "auto_links" not in {col[1] for col in db.execute("PRAGMA table_info(jobs)")}:
+                db.execute("ALTER TABLE jobs ADD COLUMN auto_links INTEGER NOT NULL DEFAULT 0")
             db.execute("""CREATE TABLE IF NOT EXISTS preferences (
                 singleton INTEGER PRIMARY KEY CHECK (singleton=1), folder TEXT NOT NULL, parallel INTEGER NOT NULL)""")
             saved = db.execute("SELECT folder, parallel FROM preferences WHERE singleton=1").fetchone()
@@ -221,6 +238,8 @@ class DownloadManager:
                 job = self.add(url, payload.get("filename"), source=source, request_id=key,
                                confirmation=confirmation, total=int(size) if size.isdigit() else 0)
                 self.browser_streams[job] = response
+                if payload.get("referrer"):
+                    self.referrers[job] = payload["referrer"]
                 if gofile_token:
                     self.gofile_sessions[job] = gofile_token
                 if confirmation:
@@ -263,10 +282,10 @@ class DownloadManager:
                 number += 1
             job_id = uuid.uuid4().hex
             status = "awaiting_confirmation" if confirmation else "queued"
-            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,total)
-                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            db.execute("""INSERT INTO jobs (id,request_id,url,name,path,status,source,created,adapters,total,auto_links)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                        (job_id, request_id, url, path.name, str(path), status, source, time.time(),
-                        json.dumps(adapters), total))
+                        json.dumps(adapters), total, int(source in ("GoFile", "Browser"))))
         if not confirmation:
             self.wake.set()
         return job_id
@@ -307,6 +326,7 @@ class DownloadManager:
                 stream.close()
             self.browser_streams.clear()
             self.gofile_sessions.clear()
+            self.referrers.clear()
             self.confirmation_deadlines.clear()
         for thread in self.threads:
             thread.join(timeout=2)
@@ -327,7 +347,7 @@ class DownloadManager:
         else:
             db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
 
-    def action(self, job_id, action):
+    def action(self, job_id, action, *, auto_links=True):
         with self.lock:
             row = self.row(job_id)
             status = row["status"]
@@ -336,6 +356,8 @@ class DownloadManager:
                     if status != "awaiting_confirmation":
                         return  # Duplicate approval must never start a second transfer.
                     db.execute("UPDATE jobs SET status='queued' WHERE id=?", (job_id,))
+                    if not auto_links:
+                        db.execute("UPDATE jobs SET auto_links=0 WHERE id=?", (job_id,))
                     self.confirmation_deadlines.pop(job_id, None)
                 elif action in ("remove", "reject"):
                     if action == "reject" and status != "awaiting_confirmation":
@@ -364,6 +386,7 @@ class DownloadManager:
                         unopened.close()
                 if action in ("cancel", "remove", "reject"):
                     self.gofile_sessions.pop(job_id, None)
+                    self.referrers.pop(job_id, None)
                     self.confirmation_deadlines.pop(job_id, None)
         self.wake.set()
 
@@ -387,7 +410,7 @@ class DownloadManager:
                 self.wake.clear()
                 continue
             try:
-                if json.loads(row["adapters"]):
+                if row["source"] == "Desktop" and json.loads(row["adapters"]):
                     self._segmented(row, event)
                 else:
                     self._stream(row, event)
@@ -405,6 +428,7 @@ class DownloadManager:
                     os.rename(partial, row["path"])  # Windows never replaces an existing destination.
                     self._update(row, status="completed")
                     self.gofile_sessions.pop(row["id"], None)
+                    self.referrers.pop(row["id"], None)
                     self.active.pop(row["id"], None)
             except Exception as exc:
                 with self.lock:
@@ -435,16 +459,17 @@ class DownloadManager:
         with self.lock:
             response = self.browser_streams.pop(row["id"], None)
             gofile_token = self.gofile_sessions.get(row["id"])
+            referrer = self.referrers.get(row["id"])
         if row["source"] == "GoFile" and not gofile_token and response is None:
             raise ValueError("The GoFile session ended. Start the download again from Chrome.")
         try:
             if response is None:
-                response = open_download(row["url"], headers, 15, gofile_token)
+                response = open_download(row["url"], headers, 15, gofile_token, referrer)
         except urllib.error.HTTPError as exc:
             if exc.code != 416 or not offset:
                 raise
             exc.close()
-            response = open_download(row["url"], HEADERS, 15, gofile_token)
+            response = open_download(row["url"], HEADERS, 15, gofile_token, referrer)
         with response:
             url_checked(response.url)
             if gofile_token and response.headers.get_content_type() in ("text/html", "application/xhtml+xml"):
@@ -461,12 +486,31 @@ class DownloadManager:
                 total = int(response.headers.get("Content-Length", 0))
             else:
                 raise ValueError(f"Unexpected HTTP status {response.status}.")
+            if (row["auto_links"] and not offset and total >= browser_transfer.MIN_SIZE
+                    and response.status == 200 and (not row["total"] or row["total"] == total)):
+                # Never treat out-of-order tail bytes as a resumable prefix on restart.
+                self._update(row, etag=None, total=total, mode="Checking Wi-Fi and USB", speed=0)
+                secondary = download_request(response.url, HEADERS, gofile_token, referrer)
+                started, previous = time.monotonic(), 0
+
+                def report(mode, counts, prefix_tag=None):
+                    nonlocal started, previous
+                    now, current = time.monotonic(), sum(counts.values())
+                    self._update(row, mode=mode, received=current, adapters=json.dumps(list(counts)),
+                                 etag=prefix_tag, final_url=response.url if prefix_tag else None,
+                                 per_adapter=json.dumps(counts),
+                                 speed=0 if prefix_tag else max(0, current - previous) / max(0.15, now - started))
+                    started, previous = now, current
+
+                if browser_transfer.download(response, partial, total, browser_links,
+                                             dict(secondary.header_items()), bool(gofile_token), event, report):
+                    return
             tag = response.headers.get("ETag", "")
             received = offset
             last_time = time.monotonic()
             last_bytes = offset
             with partial.open("ab" if offset else "wb") as file:
-                self._update(row, mode="Single stream", received=offset, total=total,
+                self._update(row, mode="Single stream", received=offset, total=total, adapters="[]",
                              etag=tag if tag.startswith('"') else None, final_url=response.url, per_adapter="{}")
                 while not event.is_set():
                     block = response.read1(128 * 1024)

@@ -85,7 +85,7 @@ test("leaves private, unsafe, and unsupported downloads in the browser", () => {
 test("answers filename determination before canceling and erasing", async () => {
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   await handoff(item, api, () => api.events.push("suggest"));
-  assert.deepEqual(api.events, ["sent", "reply", "suggest", "cancel 9", "erase 9", "Sent to FetchX Download Manager"]);
+  assert.deepEqual(api.events, ["sent", "reply", "suggest", "cancel 9", "erase 9", "Sent to Fetch by N7 Download Manager"]);
 });
 
 test("leaves downloads in the browser on failed, unavailable, or mismatched host", async () => {
@@ -101,7 +101,7 @@ test("never calls suggest or cancel when Chrome has already removed the download
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   api.downloads.search = async () => [];
   await handoff(item, api, () => api.events.push("suggest"));
-  assert.deepEqual(api.events, ["sent", "reply", "Sent to FetchX Download Manager"]);
+  assert.deepEqual(api.events, ["sent", "reply", "Sent to Fetch by N7 Download Manager"]);
 });
 
 test("disabled capture never contacts the host", async () => {
@@ -114,7 +114,7 @@ test("reports both copies if the browser cannot cancel an accepted handoff", asy
   const api = browser(true, request => ({requestId: request.requestId, ok: true, id: "job-3"}));
   api.downloads.cancel = async () => { throw new Error("Download already completed"); };
   await handoff(item, api);
-  assert.equal(api.events.at(-1), "Queued in FetchX. Check the browser copy.");
+  assert.equal(api.events.at(-1), "Queued in Fetch by N7. Check the browser copy.");
 });
 
 test("automatically reads the GoFile cookie only for a supported transfer", async () => {
@@ -133,6 +133,6 @@ test("automatically reads the GoFile cookie only for a supported transfer", asyn
     }};
     await handoff({...item, finalUrl: url}, api);
     assert.equal(checked, expected);
-    assert.equal(api.events.at(-1), "Sent to FetchX Download Manager");
+    assert.equal(api.events.at(-1), "Sent to Fetch by N7 Download Manager");
   }
 });

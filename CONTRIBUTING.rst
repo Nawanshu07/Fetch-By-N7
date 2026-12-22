@@ -1,5 +1,5 @@
-Contributing to FetchX
-======================
+Contributing to Fetch by N7
+=======================
 
 Build on Windows x64
 --------------------
@@ -16,8 +16,8 @@ The desktop service listens on the loopback interface. To keep development separ
 .. code-block:: powershell
 
    $env:XDOWNLOAD_PORT = '49372'
-   $env:XDOWNLOAD_DATA_DIR = Join-Path $env:TEMP 'fetchx-dev-data'
-   $env:XDOWNLOAD_DOWNLOAD_DIR = Join-Path $env:TEMP 'fetchx-dev-downloads'
+   $env:XDOWNLOAD_DATA_DIR = Join-Path $env:TEMP 'fetchn7-dev-data'
+   $env:XDOWNLOAD_DOWNLOAD_DIR = Join-Path $env:TEMP 'fetchn7-dev-downloads'
 
 The legacy environment variables, queue path, project filename and native messaging host ID are retained for upgrades.
 
@@ -29,7 +29,7 @@ Run the tests
    node --test browser/tests/handoff.test.mjs
    python -m unittest discover -s desktop/engine
 
-The desktop and browser integration suites use Playwright with Chromium. The browser suite also needs the registered FetchX native host. Run browser tests on a development machine with the matching installer.
+The desktop and browser integration suites use Playwright with Chromium. The browser suite also needs the registered Fetch by N7 native host. Run browser tests on a development machine with the matching installer.
 
 .. code-block:: powershell
 
@@ -42,12 +42,12 @@ Project layout
 --------------
 
 - **desktop/engine** contains the Python queue, loopback API and browser bridge.
-- **desktop/ui** contains the dashboard, transfer window and editable FetchX SVG.
+- **desktop/ui** contains the dashboard, transfer window and Fetch logo assets.
 - **browser/extension** contains the Chrome and Edge extension.
 - **prototype** contains the .NET range downloader and adapter selection.
 - **installer** contains the Windows launcher, icon generator and Inno Setup wizard.
 
-For a packaged build, install Inno Setup 6 and run ``.\installer\Build.ps1``. The build downloads the bundled Python runtime and writes ``FetchX-Setup-x64.exe`` to the repository root and ``installer/dist``. After changing the SVG, regenerate the icon files with ``node installer/Generate-Icons.cjs``.
+For a packaged build, install Inno Setup 6 and run ``.\installer\Build.ps1``. The build downloads the bundled Python runtime and writes ``FetchN7-Setup-x64.exe`` to the repository root and ``installer/dist``. After changing the master logo image, regenerate the icon files with ``node installer/Generate-Icons.cjs``.
 
 Before submitting a change
 --------------------------

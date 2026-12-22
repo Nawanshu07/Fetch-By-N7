@@ -87,8 +87,8 @@ function go(target) {
   if (page === "extension") loadExtensionSetup();
   const title = page === "downloads" ? filterNames[filter] : names[page];
   $("page-title").textContent =
-    page === "downloads" && filter === "all" ? "FetchX Download Manager" : title;
-  document.title = "FetchX — " + title;
+    page === "downloads" && filter === "all" ? "Fetch by N7 Download Manager" : title;
+  document.title = "Fetch by N7 — " + title;
   document.querySelectorAll(".nav-link").forEach((b) => {
     const current =
       b.dataset.page === page ||
@@ -331,7 +331,7 @@ async function changeJob(job, action) {
     action === "cancel" &&
     !(await confirmAction(
       "Cancel download?",
-      "FetchX will discard the downloaded part of " + job.name + ".",
+      "Fetch by N7 will discard the downloaded part of " + job.name + ".",
       "Cancel download",
     ))
   )

@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $executable = Get-Item -LiteralPath $HostPath
 if ($executable.PSIsContainer -or $executable.Extension -ne '.exe') {
-    throw 'Provide the path to the built FetchX native host executable.'
+    throw 'Provide the path to the built Fetch by N7 native host executable.'
 }
 
 $hostName = 'com.xdownload.manager'
@@ -15,7 +15,7 @@ $configDir = Join-Path $env:LOCALAPPDATA 'XDownloadManager\browser'
 $manifestPath = Join-Path $configDir "$hostName.json"
 $manifest = [ordered]@{
     name = $hostName
-    description = 'FetchX Download Manager browser connection'
+    description = 'Fetch by N7 Download Manager browser connection'
     path = $executable.FullName
     type = 'stdio'
     allowed_origins = @("chrome-extension://$extensionId/")
@@ -32,5 +32,5 @@ foreach ($browserPath in 'Software\Google\Chrome', 'Software\Microsoft\Edge') {
     }
 }
 
-Write-Output "Registered the FetchX browser connection for this Windows user."
+Write-Output "Registered the Fetch by N7 browser connection for this Windows user."
 Write-Output ("Load the unpacked extension from " + (Join-Path $PSScriptRoot 'extension'))

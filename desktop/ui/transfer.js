@@ -26,6 +26,9 @@ function showError(text) {
 
 function showConnections() {
   const entries = Object.entries(job.per_adapter || {});
+  $("link-status").textContent = job.status === "downloading"
+    ? job.mode
+    : statusNames[job.status] || job.status;
   const signature = JSON.stringify([entries, job.total, job.received]);
   if (signature === connectionsView) return;
   connectionsView = signature;
@@ -45,9 +48,9 @@ function showConnections() {
     label.className = "connection-reading";
     size.textContent = bytes(count);
     label.append(document.createTextNode(name), size);
-    progress.max = total;
+    progress.max = Math.max(1, job.received);
     progress.value = count;
-    progress.setAttribute("aria-label", "Received on " + name);
+    progress.setAttribute("aria-label", "Share of downloaded data on " + name);
     list.append(label, progress);
     const segment = document.createElement("span");
     segment.style.width = `${Math.min(100, (count * 100) / total)}%`;
@@ -60,11 +63,11 @@ function render() {
   const completed = job.status === "completed";
   const percent =
     job.total > 0
-      ? Math.min(100, Math.floor((100 * job.received) / job.total))
+      ? Math.min(100, Math.floor((10000 * job.received) / job.total) / 100)
       : null;
   const title =
     (percent !== null && !pending ? `${percent}% — ` : "") + job.name;
-  document.title = "FetchX Transfer — " + job.name;
+  document.title = "Fetch by N7 Transfer — " + job.name;
   $("file-name").textContent = title;
   $("file-name").title = job.name;
   $("origin").textContent = $("origin").title = job.url;
@@ -86,6 +89,7 @@ function render() {
   $("mode").textContent =
     job.mode || (job.status === "queued" ? "Waiting for a transfer slot" : "");
   $("confirmation").hidden = !pending;
+  $("auto-links-option").hidden = !pending || !job.auto_links || (job.total > 0 && job.total < 524288);
   document
     .querySelectorAll(".pending-fact")
     .forEach((item) => (item.hidden = !pending));
@@ -152,7 +156,8 @@ async function command(action) {
   revision++;
   render();
   try {
-    await post(`${jobPath}/${action}`);
+    await post(`${jobPath}/${action}`, action === "confirm"
+      ? {autoLinks: $("auto-links").checked} : {});
     if (action === "reject") {
       closeView("Download declined");
       window.close();

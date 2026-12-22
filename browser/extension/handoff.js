@@ -105,7 +105,7 @@ export function describeFailure(error) {
   if (/HTTP Error (401|403)|browser session|different file/i.test(message)) {
     return "The site only provided this file to the browser session.";
   }
-  return "FetchX could not start this file. Try opening the desktop app.";
+  return "Fetch by N7 could not start this file. Try opening the desktop app.";
 }
 
 export async function handoff(item, api, suggest = () => {}) {
@@ -157,9 +157,9 @@ async function capture(item, api, finishFilename) {
     if (canceled?.error === "USER_CANCELED") {
       await api.downloads.erase({id: item.id}).catch(() => {});
     }
-    outcome = "Sent to FetchX Download Manager";
+    outcome = "Sent to Fetch by N7 Download Manager";
   } catch (error) {
-    outcome = accepted ? "Queued in FetchX. Check the browser copy." : "Continued in the browser";
+    outcome = accepted ? "Queued in Fetch by N7. Check the browser copy." : "Continued in the browser";
     if (!accepted) {
       reason = describeFailure(error);
       outcome = await reviewBrowserDownload(api, item, finishFilename, reason);
